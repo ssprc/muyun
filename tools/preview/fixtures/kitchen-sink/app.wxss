@@ -1,0 +1,7 @@
+/* every selector form the harness rewrites */
+page { --c: rgb(255, 0, 0); font-size: 16px; }
+view, text, input, button, picker { box-sizing: border-box; }
+.box { color: var(--c); width: 100rpx; }
+.ph-red { color: rgb(0, 128, 0); font-size: 12px; }
+badge { display: block; }
+@media (min-width: 300rpx) { .box-rpx { height: 40rpx; } }

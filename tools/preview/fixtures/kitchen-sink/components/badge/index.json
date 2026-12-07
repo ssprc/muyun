@@ -1,0 +1,4 @@
+{
+  "component": true,
+  "usingComponents": { "dot": "/components/dot/index" }
+}

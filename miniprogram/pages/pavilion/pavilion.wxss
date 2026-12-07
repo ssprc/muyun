@@ -1,0 +1,4 @@
+/* 我的展馆 */
+.wx-pavilion-sum { margin: 8px 20px 0; }
+.wx-pavilion-grid { margin-top: 16px; }
+.wx-pavilion-more { margin: 40px 20px 0; }

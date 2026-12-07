@@ -1,0 +1,139 @@
+<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="确认订单" />
+
+  <!-- 这件作品不能下单 -->
+  <block wx:if="{{gone}}">
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-fail">
+          <wicon name="alert" size="40" class="wx-fail-ic" />
+          <view class="wx-h2">这件作品不能下单</view>
+          <view class="wx-p">{{goneReason}}</view>
+          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goHome">回首页看看</button>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{piece}}">
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-row is-total" hover-class="wx-press" bindtap="openDetail">
+          <view class="wx-img"><image src="{{piece.image}}" mode="aspectFill" /></view>
+          <view class="wx-row-l">
+            <view class="wx-no">No. {{piece.no}}</view>
+            <view class="wx-small">{{piece.name}}</view>
+            <view class="wx-caption">仅此一件</view>
+          </view>
+          <view class="wx-price wx-num">¥{{priceText}}</view>
+        </view>
+
+        <view class="wx-form-section">
+          <view class="wx-label">收货地址</view>
+
+          <!-- 地址簿里选中的地址 -->
+          <view wx:if="{{address && !editing}}" class="wx-plate wx-addr">
+            <view class="wx-small">{{address.name}}　{{address.phone}}</view>
+            <view class="wx-p">{{address.region}} {{address.detail}}</view>
+            <view class="wx-addr-acts">
+              <button class="wx-btn-text" hover-class="none" bindtap="editAddress">修改</button>
+              <button class="wx-btn-text" hover-class="none" bindtap="pickAddress">切换</button>
+            </view>
+          </view>
+
+          <!-- 地址簿是空的：直接在页面上填 -->
+          <view wx:if="{{editing}}" class="wx-addr-form">
+            <view class="wx-field wx-field-first">
+              <view class="wx-flabel">收件人</view>
+              <input
+                class="wx-input {{errors.name ? 'is-invalid' : ''}} {{focus === 'name' ? 'is-focus' : ''}}"
+                value="{{form.name}}"
+                data-key="name"
+                maxlength="20"
+                placeholder="姓名"
+                placeholder-class="wx-ph"
+                bindinput="onField"
+                bindfocus="onFocus"
+                bindblur="onBlur"
+              />
+              <view wx:if="{{errors.name}}" class="wx-error"><wicon name="alert" size="16" />{{errors.name}}</view>
+            </view>
+            <view class="wx-field">
+              <view class="wx-flabel">手机号</view>
+              <input
+                class="wx-input {{errors.phone ? 'is-invalid' : ''}} {{focus === 'phone' ? 'is-focus' : ''}}"
+                type="number"
+                maxlength="11"
+                value="{{form.phone}}"
+                data-key="phone"
+                placeholder="11 位手机号"
+                placeholder-class="wx-ph"
+                bindinput="onField"
+                bindfocus="onFocus"
+                bindblur="onBlur"
+              />
+              <view wx:if="{{errors.phone}}" class="wx-error"><wicon name="alert" size="16" />{{errors.phone}}</view>
+            </view>
+            <view class="wx-field">
+              <view class="wx-flabel">所在地区</view>
+              <picker mode="region" value="{{regionArr}}" bindchange="onRegion">
+                <view class="wx-input wx-picker {{form.region ? '' : 'is-ph'}} {{errors.region ? 'is-invalid' : ''}}">{{form.region || '省、市、区'}}</view>
+              </picker>
+              <view wx:if="{{errors.region}}" class="wx-error"><wicon name="alert" size="16" />{{errors.region}}</view>
+            </view>
+            <view class="wx-field">
+              <view class="wx-flabel">详细地址</view>
+              <input
+                class="wx-input {{errors.detail ? 'is-invalid' : ''}} {{focus === 'detail' ? 'is-focus' : ''}}"
+                value="{{form.detail}}"
+                data-key="detail"
+                maxlength="60"
+                placeholder="街道、门牌号"
+                placeholder-class="wx-ph"
+                bindinput="onField"
+                bindfocus="onFocus"
+                bindblur="onBlur"
+              />
+              <view wx:if="{{errors.detail}}" class="wx-error"><wicon name="alert" size="16" />{{errors.detail}}</view>
+            </view>
+            <view class="wx-addr-actions">
+              <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="saveAddress">保存</button>
+              <button wx:if="{{address}}" class="wx-btn-text" hover-class="none" bindtap="toggleEdit">取消</button>
+            </view>
+          </view>
+
+          <view wx:if="{{!address}}" class="wx-help wx-caption">第一次购买，请填写收货地址。填好的地址会存进地址簿，下次直接选。</view>
+        </view>
+
+        <view class="wx-spec wx-checkout-spec">
+          <view class="wx-dt">配送</view>
+          <view class="wx-dd">顺丰速运，运费 0 元</view>
+          <view class="wx-dt">退货</view>
+          <view class="wx-dd">签收后 7 天内可退，作品需保持完好</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="wx-foot">
+      <view class="wx-foot-sum">
+        <view class="wx-price wx-price-lg">¥{{priceText}}</view>
+        <view class="wx-caption">共 1 件，含运费</view>
+      </view>
+      <button class="wx-btn wx-btn-primary wx-btn-block {{busy ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{busy}}" bindtap="placeOrder">提交订单</button>
+    </view>
+
+    <!-- 支付弹层：盖住整屏，放在正文和底栏之外 -->
+    <view wx:if="{{sheetVisible}}" class="wx-sheet-layer {{leaving ? 'is-leaving' : ''}}" catchtouchmove="noop" aria-role="dialog" aria-modal="true" aria-label="选择支付方式">
+      <view class="wx-sheet-backdrop" bindtap="closeSheet"></view>
+      <view class="wx-sheet">
+        <view class="wx-grabber"></view>
+        <view class="wx-sheet-head"><view class="wx-h2">选择支付方式</view></view>
+        <view class="wx-pay-row"><wicon name="check" size="20" />微信支付</view>
+        <button class="wx-btn wx-btn-primary {{paying ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{paying}}" bindtap="pay">
+          <view wx:if="{{paying}}" class="wx-spinner"></view>{{paying ? '支付中' : '确认支付 ¥' + priceText}}
+        </button>
+        <view wx:if="{{demo}}" class="wx-caption wx-center">演示模式，不会发起真实支付</view>
+      </view>
+    </view>
+  </block>
+</view>

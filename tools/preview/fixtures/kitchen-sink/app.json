@@ -1,0 +1,15 @@
+{
+  "pages": ["pages/index/index", "pages/second/second", "pages/third/third"],
+  "window": { "navigationBarTitleText": "kitchen", "navigationBarTextStyle": "black" },
+  "tabBar": {
+    "color": "#999999",
+    "selectedColor": "#ff0000",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "Home" },
+      { "pagePath": "pages/second/second", "text": "Two" }
+    ]
+  },
+  "usingComponents": { "badge": "/components/badge/index" }
+}

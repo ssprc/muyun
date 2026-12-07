@@ -1,0 +1,551 @@
+// 本地演示模式的"后端"：和云函数同名同参、返回同样的结构，页面代码不用区分。
+// 数据存在小程序本地 Storage；当前用户固定是 LOCAL_USER，同时也就是商家。
+// 字段结构见项目根目录的《数据库设计.md》。
+const seeds = require("./mock-data");
+const fmt = require("./format");
+
+const KEY = "wuxiang.mock.v3";
+const LOCAL_USER = "local-user";
+const PAY_LIMIT = 15 * 60 * 1000;            // 未付款订单保留 15 分钟，超时关闭
+const AUTO_RECEIPT = 10 * 24 * 3600 * 1000;  // 发货后 10 天自动确认收货
+
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const today = () => fmt.date(Date.now());
+const uid = () => `local-${Date.now().toString(36)}${Math.floor(Math.random() * 1e5).toString(36)}`;
+const code4 = () => String(Math.floor(1000 + Math.random() * 9000));
+const digits = (v) => String(v || "").replace(/\D/g, "");
+const byId = (list, id) => list.find((x) => x._id === id);
+const seriesOf = (id) => seeds.series.find((s) => s._id === id) || null;
+
+function orderNo(ts, seq) {
+  const t = new Date(ts);
+  return `WX${t.getFullYear()}${fmt.pad(t.getMonth() + 1)}${fmt.pad(t.getDate())}${String(seq).padStart(3, "0")}`;
+}
+
+function seedOrders(now) {
+  const address = Object.assign({}, clone(seeds.addresses[0]), { region: seeds.addresses[0].region.join(" ") });
+  return [
+    {
+      _id: "local-o1", no: orderNo(now, 2), pieceId: "local-0005",
+      piece: { no: "0005", name: "茶则 · 一叶", image: "/images/tea-scoop.jpg", priceFen: 12800 },
+      amountFen: 12800, freightFen: 0, addressId: "a1", address, state: "unpaid", user: LOCAL_USER,
+      placedAt: now - 3 * 60000, expireAt: now - 3 * 60000 + PAY_LIMIT, paidAt: 0, shippedAt: 0, doneAt: 0, closedAt: 0, ship: null,
+    },
+    {
+      _id: "local-o2", no: orderNo(now - 26 * 3600 * 1000, 9), pieceId: "local-0008",
+      piece: { no: "0008", name: "龟背竹杯垫 · 流金", image: "/images/leaf-amber.jpg", priceFen: 14800 },
+      amountFen: 14800, freightFen: 0, addressId: "a1", address, state: "cancelled", user: LOCAL_USER,
+      placedAt: now - 26 * 3600 * 1000, expireAt: 0, paidAt: 0, shippedAt: 0, doneAt: 0, closedAt: now - 26 * 3600 * 1000 + PAY_LIMIT, ship: null,
+    },
+  ];
+}
+
+function load() {
+  let saved = null;
+  try {
+    saved = wx.getStorageSync(KEY);
+  } catch (e) {
+    saved = null;
+  }
+  if (saved && Array.isArray(saved.pieces) && Array.isArray(saved.orders) && Array.isArray(saved.addresses)) return saved;
+
+  const now = Date.now();
+  const fresh = {
+    pieces: clone(seeds.pieces),
+    orders: seedOrders(now),
+    seq: 10,
+    favorites: clone(seeds.favorites),
+    user: clone(seeds.user),
+    addresses: clone(seeds.addresses),
+  };
+  wx.setStorageSync(KEY, fresh);
+  return fresh;
+}
+
+function save(state) {
+  wx.setStorageSync(KEY, state);
+}
+
+// 作品的四种状态由数据推出来，不单独存：
+// claimed 已入藏（有主人）→ sold 已售出待发货（锁在订单上）→ sale 在售 → pendingClaim 线下已售，等待认领
+function statusOf(p) {
+  if (p.owner) return "claimed";
+  if (p.orderId) return "sold";
+  if (p.onSale && p.priceFen > 0) return "sale";
+  return "pendingClaim";
+}
+
+// 买家看到的字段：不含认领码、主人、订单号；带上第一张图和系列名，页面用起来方便
+function publicPiece(p) {
+  const { claimCode, owner, orderId, images, seriesId, ...pub } = p;
+  const series = seriesOf(seriesId);
+  return {
+    ...pub,
+    images: images.slice(),
+    image: images[0] || "",
+    seriesId,
+    seriesName: series ? series.name : "",
+    status: statusOf(p),
+    mine: owner === LOCAL_USER,
+  };
+}
+
+// 商家看到的字段：全量
+function adminPiece(p) {
+  const series = seriesOf(p.seriesId);
+  return { ...p, image: (p.images && p.images[0]) || "", seriesName: series ? series.name : "", status: statusOf(p) };
+}
+
+// 订单里不暴露买家标识
+function orderView(o) {
+  const { user, ...view } = o;
+  return clone(view);
+}
+
+const userView = () => clone(load().user);
+const addressView = () => clone(load().addresses);
+
+// 到点该发生的状态变化：未付款超时关闭；发货满 10 天自动确认收货并入藏。有变化时返回 true
+function sweep(state) {
+  const now = Date.now();
+  let changed = false;
+  state.orders.forEach((o) => {
+    if (o.state === "unpaid" && o.expireAt && o.expireAt < now) {
+      o.state = "cancelled";
+      o.closedAt = now;
+      changed = true;
+    }
+    if (o.state === "shipped" && o.shippedAt && o.shippedAt + AUTO_RECEIPT < now) {
+      finish(state, o, now);
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+// 确认收货：订单完成，作品归到买家名下
+function finish(state, o, now) {
+  o.state = "done";
+  o.doneAt = now;
+  const p = byId(state.pieces, o.pieceId);
+  if (p && !p.owner) {
+    p.owner = o.user;
+    p.claimedAt = fmt.date(now);
+  }
+}
+
+// 系列列表：件数和价格区间从作品里算
+function seriesList(state) {
+  return seeds.series
+    .filter((s) => s.listed)
+    .sort((a, b) => a.sort - b.sort)
+    .map((s) => {
+      const list = state.pieces.filter((p) => p.seriesId === s._id).map((p) => ({ ...p, status: statusOf(p) }));
+      const sale = list.filter((p) => p.status === "sale");
+      const prices = sale.map((p) => p.priceFen);
+      const low = prices.length ? Math.min(...prices) : 0;
+      const high = prices.length ? Math.max(...prices) : 0;
+      return {
+        ...s,
+        pieceCount: list.length,
+        onSaleCount: sale.length,
+        collectedCount: list.filter((p) => p.status === "claimed").length,
+        priceText: prices.length ? (low === high ? `¥${fmt.yuan(low)}` : `¥${fmt.yuan(low)}–${fmt.yuan(high)}`) : "",
+      };
+    });
+}
+
+const fail = (code, msg) => ({ ok: false, code, msg });
+const ORDER = { sale: 0, pendingClaim: 1, sold: 2, claimed: 3 };
+
+function execute(name, data = {}) {
+  const state = load();
+  if (sweep(state)) save(state);
+  const now = Date.now();
+
+  switch (name) {
+    case "adminCheck":
+      return { ok: true, isAdmin: true, mode: "mock" };
+
+    // ---------- 首页、商品 ----------
+    case "getHome":
+      return {
+        ok: true,
+        banners: clone(seeds.banners.filter((b) => b.enabled).sort((a, b) => a.sort - b.sort)),
+        // 放到首页首位的那件排最前，其余按编号
+        pieces: state.pieces
+          .filter((p) => statusOf(p) === "sale")
+          .sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || a.no.localeCompare(b.no))
+          .map((p) => publicPiece(p)),
+      };
+
+    case "getSeries":
+      return { ok: true, series: seriesList(state) };
+
+    case "getSeriesDetail": {
+      const s = seriesOf(data.id);
+      if (!s) return fail("NOT_FOUND", "没有找到这个系列");
+      return {
+        ok: true,
+        series: seriesList(state).find((x) => x._id === s._id) || Object.assign({}, s),
+        // 在售的排前面，其余按编号
+        pieces: state.pieces
+          .filter((p) => p.seriesId === s._id)
+          .sort((a, b) => ORDER[statusOf(a)] - ORDER[statusOf(b)] || a.no.localeCompare(b.no))
+          .map((p) => publicPiece(p)),
+      };
+    }
+
+    case "getPiece": {
+      const p = byId(state.pieces, data.id);
+      if (!p) return fail("NOT_FOUND", "没有找到这份档案");
+      const same = state.pieces.filter((x) => x.seriesId === p.seriesId && x._id !== p._id).slice(0, 4);
+      return {
+        ok: true,
+        piece: publicPiece(p),
+        favorited: state.favorites.includes(p._id),
+        sameSeries: same.map((x) => publicPiece(x, state)),
+      };
+    }
+
+    case "getGallery":
+      return {
+        ok: true,
+        pieces: state.pieces.filter((p) => p.owner === LOCAL_USER).map((p) => publicPiece(p)),
+      };
+
+    case "getFavorites":
+      return {
+        ok: true,
+        pieces: state.favorites.map((id) => byId(state.pieces, id)).filter(Boolean).map((p) => publicPiece(p)),
+      };
+
+    case "toggleFavorite": {
+      const p = byId(state.pieces, data.pieceId);
+      if (!p) return fail("NOT_FOUND", "没有找到这件作品");
+      const i = state.favorites.indexOf(p._id);
+      const favorited = i < 0;
+      if (favorited) state.favorites.unshift(p._id);
+      else state.favorites.splice(i, 1);
+      save(state);
+      return { ok: true, favorited };
+    }
+
+    // ---------- 用户 ----------
+    case "getUser":
+      return { ok: true, user: userView() };
+
+    case "updateProfile": {
+      const name = data.nickName !== undefined ? String(data.nickName).trim().slice(0, 20) : null;
+      if (name === "") return fail("INVALID", "昵称不能为空");
+      if (name === null && !data.avatarUrl) return fail("INVALID", "没有要改的内容");
+      if (name !== null) state.user.nickName = name;
+      if (data.avatarUrl) state.user.avatarUrl = data.avatarUrl;
+      save(state);
+      return { ok: true, user: userView() };
+    }
+
+    // 真实环境里这里是微信给的 code，由云函数去换号码；演示模式直接记下
+    case "bindPhone": {
+      state.user.phone = digits(data.phone) || "13800002061";
+      state.user.phoneBoundAt = now;
+      save(state);
+      return { ok: true, user: userView() };
+    }
+
+    // ---------- 地址簿 ----------
+    case "getAddresses":
+      return { ok: true, addresses: addressView() };
+
+    case "saveAddress": {
+      const a = data.address || {};
+      if (!a.name || !a.name.trim()) return fail("INVALID", "请填写收件人");
+      if (!/^1\d{10}$/.test(digits(a.phone))) return fail("INVALID", "请填写 11 位手机号");
+      if (!Array.isArray(a.region) || !a.region.length) return fail("INVALID", "请填写省、市、区");
+      if (!a.detail || !a.detail.trim()) return fail("INVALID", "请填写街道和门牌号");
+      const record = {
+        name: a.name.trim(),
+        phone: digits(a.phone),
+        region: a.region.slice(0, 3),
+        detail: a.detail.trim(),
+        isDefault: !!a.isDefault,
+        updatedAt: now,
+      };
+      let id = data.id;
+      if (id) {
+        const old = state.addresses.find((x) => x._id === id);
+        if (!old) return fail("NOT_FOUND", "没有找到这个地址");
+        Object.assign(old, record);
+      } else {
+        id = uid();
+        // 第一条地址自动成为默认
+        if (!state.addresses.length) record.isDefault = true;
+        state.addresses.push(Object.assign({ _id: id, createdAt: now }, record));
+      }
+      if (record.isDefault) state.addresses.forEach((x) => { x.isDefault = x._id === id; });
+      save(state);
+      return { ok: true, addresses: addressView(), id };
+    }
+
+    case "deleteAddress": {
+      const i = state.addresses.findIndex((x) => x._id === data.id);
+      if (i < 0) return fail("NOT_FOUND", "没有找到这个地址");
+      const wasDefault = state.addresses[i].isDefault;
+      state.addresses.splice(i, 1);
+      if (wasDefault && state.addresses.length) state.addresses[0].isDefault = true;
+      save(state);
+      return { ok: true, addresses: addressView() };
+    }
+
+    // ---------- 认领 ----------
+    case "claimPiece": {
+      const no = digits(data.no);
+      const code = digits(data.code);
+      if (!no || !code) return fail("INVALID", "请输入编号与认领码");
+      const p = state.pieces.find((x) => x.no === no);
+      if (!p) return fail("NOT_FOUND", "没有找到这个编号。请核对卡片正面的 4 位数字。");
+      if (p.owner === LOCAL_USER) return fail("ALREADY_CLAIMED", `No. ${no} 已在你的展馆中，无需重复认领`);
+      if (p.owner) return fail("ALREADY_CLAIMED", "这件作品已经入藏了。如果它是你的，请联系客服。");
+      if (p.orderId) return fail("SOLD", "这件作品已售出，确认收货后会自动入藏。");
+      if (p.claimCode !== code) return fail("WRONG_CODE", "认领码不对，请核对卡片背面的 4 位数字。");
+      p.owner = LOCAL_USER;
+      p.claimedAt = today();
+      save(state);
+      return { ok: true, piece: publicPiece(p) };
+    }
+
+    // ---------- 商家：作品 ----------
+    case "listPieces":
+      return { ok: true, pieces: state.pieces.map(adminPiece).sort((a, b) => a.no.localeCompare(b.no)) };
+
+    case "createPiece": {
+      const d = data;
+      for (const key of ["name", "seriesId", "material", "highlight"]) {
+        if (!d[key]) return fail("INVALID", `缺少必填字段 ${key}`);
+      }
+      const images = Array.isArray(d.images) ? d.images.filter(Boolean) : [];
+      if (!images.length) return fail("INVALID", "请至少上传一张作品图");
+      if (!seriesOf(d.seriesId)) return fail("INVALID", "请选择系列");
+      const onSale = !!d.onSale;
+      const priceFen = onSale ? Math.round(Number(d.priceFen) || 0) : 0;
+      if (onSale && priceFen <= 0) return fail("INVALID", "上架出售的作品请填写价格");
+      const maxNo = state.pieces.reduce((max, p) => Math.max(max, parseInt(p.no, 10) || 0), 0);
+      if (d.featured) state.pieces.forEach((p) => { p.featured = false; });
+      const piece = {
+        _id: uid(),
+        no: String(maxNo + 1).padStart(4, "0"),
+        seriesId: d.seriesId,
+        name: d.name,
+        material: d.material,
+        size: d.size || "—",
+        weight: d.weight || "—",
+        craft: d.craft || "手工制作",
+        highlight: d.highlight,
+        story: d.story || d.highlight,
+        images,
+        featured: !!d.featured,
+        onSale,
+        priceFen,
+        archivedAt: today(),
+        claimCode: code4(),
+        owner: "",
+        claimedAt: "",
+        orderId: "",
+      };
+      state.pieces.push(piece);
+      save(state);
+      return { ok: true, piece: adminPiece(piece) };
+    }
+
+    case "updatePiece": {
+      const p = byId(state.pieces, data.id);
+      if (!p) return fail("NOT_FOUND", "没有找到这份档案");
+      const d = data.patch || {};
+      if (d.seriesId && !seriesOf(d.seriesId)) return fail("INVALID", "请选择系列");
+      ["name", "seriesId", "material", "size", "weight", "craft", "highlight", "story"].forEach((k) => {
+        if (d[k] !== undefined) p[k] = d[k];
+      });
+      if (Array.isArray(d.images)) {
+        const images = d.images.filter(Boolean);
+        if (!images.length) return fail("INVALID", "请至少保留一张作品图");
+        p.images = images;
+      }
+      const free = statusOf(p) === "sale" || statusOf(p) === "pendingClaim";
+      if (d.featured) state.pieces.forEach((x) => { x.featured = false; });
+      if (d.featured !== undefined) p.featured = !!d.featured;
+      // 已售出或已入藏的作品不能再改上架和价格
+      if (free && d.onSale !== undefined) p.onSale = !!d.onSale;
+      if (free && d.priceFen !== undefined) p.priceFen = Math.round(Number(d.priceFen) || 0);
+      if (p.onSale && p.priceFen <= 0) return fail("INVALID", "上架出售的作品请填写价格");
+      save(state);
+      return { ok: true, piece: adminPiece(p) };
+    }
+
+    case "revokeClaim": {
+      const p = byId(state.pieces, data.id);
+      if (!p) return fail("NOT_FOUND", "撤销失败，请刷新后重试");
+      p.owner = "";
+      p.claimedAt = "";
+      p.orderId = "";
+      save(state);
+      return { ok: true };
+    }
+
+    // ---------- 订单 ----------
+    case "createOrder": {
+      const p = byId(state.pieces, data.pieceId);
+      if (!p) return fail("NOT_FOUND", "没有找到这件作品");
+      if (statusOf(p) !== "sale") return fail("SOLD", "这件作品刚刚售出，看看别的吧");
+      const a = byId(state.addresses, data.addressId) || null;
+      if (!a) return fail("INVALID", "请先选择收货地址");
+
+      // 同一件已有未付款的订单时直接复用，不重复下单
+      const open = state.orders.find((o) => o.user === LOCAL_USER && o.pieceId === p._id && o.state === "unpaid");
+      if (open) return { ok: true, order: orderView(open) };
+
+      const ts = Date.now();
+      const order = {
+        _id: uid(),
+        no: orderNo(ts, state.seq),
+        pieceId: p._id,
+        piece: { no: p.no, name: p.name, image: p.images[0] || "", priceFen: p.priceFen },
+        amountFen: p.priceFen,
+        freightFen: 0,
+        addressId: a._id,
+        address: { name: a.name, phone: a.phone, region: a.region.join(" "), detail: a.detail },
+        state: "unpaid",
+        user: LOCAL_USER,
+        placedAt: ts,
+        expireAt: ts + PAY_LIMIT,
+        paidAt: 0,
+        shippedAt: 0,
+        doneAt: 0,
+        closedAt: 0,
+        ship: null,
+      };
+      state.seq = (state.seq + 1) % 1000;
+      state.orders.unshift(order);
+      save(state);
+      return { ok: true, order: orderView(order) };
+    }
+
+    case "payOrder": {
+      const o = byId(state.orders, data.orderId);
+      if (!o) return fail("NOT_FOUND", "没有找到这笔订单");
+      if (o.state === "cancelled") return fail("CLOSED", "订单已关闭，请重新下单");
+      if (o.state !== "unpaid") return fail("STATE", "这笔订单已经支付过了");
+      if (o.expireAt < Date.now()) {
+        o.state = "cancelled";
+        o.closedAt = Date.now();
+        save(state);
+        return fail("EXPIRED", "订单超时已关闭，请重新下单");
+      }
+      const p = byId(state.pieces, o.pieceId);
+      if (!p || statusOf(p) !== "sale") {
+        o.state = "cancelled";
+        o.closedAt = Date.now();
+        save(state);
+        return fail("SOLD", "这件作品刚刚售出，订单已关闭");
+      }
+      // 付款成功：作品锁定到这笔订单上，确认收货后才入藏
+      const ts = Date.now();
+      o.state = "toShip";
+      o.paidAt = ts;
+      p.orderId = o._id;
+      save(state);
+      return { ok: true, order: orderView(o) };
+    }
+
+    case "cancelOrder": {
+      const o = byId(state.orders, data.orderId);
+      if (!o) return fail("NOT_FOUND", "没有找到这笔订单");
+      if (o.state !== "unpaid") return fail("STATE", "这笔订单不能取消");
+      o.state = "cancelled";
+      o.closedAt = Date.now();
+      save(state);
+      return { ok: true, order: orderView(o) };
+    }
+
+    case "getOrders":
+      return {
+        ok: true,
+        orders: state.orders.filter((o) => o.user === LOCAL_USER).sort((a, b) => b.placedAt - a.placedAt).map(orderView),
+      };
+
+    case "getOrder": {
+      const o = byId(state.orders, data.orderId);
+      if (!o || o.user !== LOCAL_USER) return fail("NOT_FOUND", "没有找到这笔订单");
+      return { ok: true, order: orderView(o), logistics: clone(seeds.logistics) };
+    }
+
+    case "confirmReceipt": {
+      const o = byId(state.orders, data.orderId);
+      if (!o) return fail("NOT_FOUND", "没有找到这笔订单");
+      if (o.state !== "shipped") return fail("STATE", "订单还没有发货");
+      finish(state, o, Date.now());
+      save(state);
+      return { ok: true, order: orderView(o) };
+    }
+
+    case "listOrders":
+      return { ok: true, orders: state.orders.slice().sort((a, b) => b.placedAt - a.placedAt).map(orderView) };
+
+    case "shipOrder": {
+      const o = byId(state.orders, data.orderId);
+      if (!o) return fail("NOT_FOUND", "没有找到这笔订单");
+      if (o.state !== "toShip" && o.state !== "shipped") return fail("STATE", "这笔订单不在待发货状态");
+      const carrier = String(data.carrier || "").trim();
+      const no = String(data.trackingNo || "").trim();
+      if (!carrier || !no) return fail("INVALID", "请填写快递公司和单号");
+      if (o.state === "toShip") o.shippedAt = Date.now();
+      o.state = "shipped";
+      o.ship = { carrier, no };
+      save(state);
+      return { ok: true, order: orderView(o) };
+    }
+
+    default:
+      return fail("UNKNOWN", `未知的本地接口：${name}`);
+  }
+}
+
+function callMock(name, data = {}) {
+  // 认领和付款多等一会儿，模拟核验和支付过程
+  const wait = name === "payOrder" || name === "claimPiece" ? 900 : 120;
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      try {
+        const result = execute(name, data);
+        if (result.ok) resolve(result);
+        else {
+          const err = new Error(result.msg || "操作失败，请重试");
+          err.code = result.code;
+          reject(err);
+        }
+      } catch (error) {
+        reject(error);
+      }
+    }, wait);
+  });
+}
+
+function uploadMock(filePath) {
+  return new Promise((resolve, reject) => {
+    const fs = wx.getFileSystemManager();
+    fs.saveFile({
+      tempFilePath: filePath,
+      success: (res) => resolve(res.savedFilePath),
+      fail: () => reject(new Error("本地照片保存失败，请重试")),
+    });
+  });
+}
+
+function resetMock() {
+  try {
+    wx.removeStorageSync(KEY);
+  } catch (e) {
+    // 清不掉也不影响重新演示
+  }
+}
+
+module.exports = { callMock, uploadMock, resetMock, KEY, statusOf };

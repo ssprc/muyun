@@ -1,0 +1,118 @@
+// 作品详情（单件）：图片、展签、档案、物语；收藏、分享、购买；同系列的其他作品。
+// 首图压在状态栏下面，返回键浮在图上。
+const { call } = require("../../utils/api");
+const { createPage, toast } = require("../../utils/page");
+const fmt = require("../../utils/format");
+const go = require("../../utils/nav");
+const { decorate } = require("../../utils/piece");
+
+const NOTE = {
+  sale: "确认收货后，这件作品会收入你的展馆，档案随之生成。",
+  sold: "这件作品已售出，正在去新主人家的路上。",
+  pendingClaim: "这件作品在线下售出，等它的主人凭档案卡认领。",
+  mine: "这件作品在你的展馆里。",
+  other: "这件作品已入藏。完整的档案只在主人的展馆里展示。",
+};
+
+createPage(
+  {
+    data: {
+      piece: null,
+      notFound: false,
+      view: 0,
+      src: "",
+      favorited: false,
+      sameSeries: [],
+      specs: [],
+      priceText: "",
+      note: "",
+    },
+
+    onLoad(options) {
+      this.id = options.id;
+    },
+
+    onShow() {
+      this.load();
+    },
+
+    async load() {
+      try {
+        const { piece, favorited, sameSeries } = await call("getPiece", { id: this.id });
+        const images = piece.images && piece.images.length ? piece.images : [piece.image];
+        // 回到页面时保留原来在看的那张
+        const keep = images[this.data.view] ? this.data.view : 0;
+        this.setData({
+          piece: Object.assign({}, piece, { images }),
+          notFound: false,
+          view: keep,
+          src: images[keep],
+          favorited: !!favorited,
+          sameSeries: decorate(sameSeries),
+          priceText: fmt.yuan(piece.priceFen),
+          specs: [
+            { k: "系列", v: piece.seriesName },
+            { k: "木种", v: piece.material },
+            { k: "工艺", v: piece.craft },
+            { k: "尺寸", v: `${piece.size}，${piece.weight}` },
+            { k: "入档", v: piece.archivedAt },
+          ],
+          note: piece.status === "claimed" ? (piece.mine ? NOTE.mine : NOTE.other) : NOTE[piece.status] || "",
+        });
+      } catch (e) {
+        this.setData({ notFound: true });
+      }
+    },
+
+    setView(e) {
+      const view = Number(e.currentTarget.dataset.index);
+      const src = this.data.piece.images[view];
+      if (src) this.setData({ view, src });
+    },
+
+    // 点大图看原图
+    preview() {
+      wx.previewImage({ urls: this.data.piece.images, current: this.data.src });
+    },
+
+    goSeries() {
+      go.series(this.data.piece.seriesId);
+    },
+
+    openRel(e) {
+      go.detail(e.detail.id);
+    },
+
+    // 收藏 / 取消收藏
+    async toggleFav() {
+      if (this.data.favBusy) return;
+      this.favBusy = true;
+      try {
+        const { favorited } = await call("toggleFavorite", { pieceId: this.id });
+        this.setData({ favorited });
+        toast(favorited ? "已收藏" : "已取消收藏");
+      } catch (e) {
+        toast((e && e.message) || "操作没有成功");
+      }
+      this.favBusy = false;
+    },
+
+    buy() {
+      go.checkout(this.id);
+    },
+
+    goHome() {
+      go.home();
+    },
+
+    onShareAppMessage() {
+      const p = this.data.piece;
+      return {
+        title: p ? `物相 ${p.seriesName} No. ${p.no} · ${p.name}` : "物相 · 一物一相",
+        path: `/pages/detail/detail?id=${this.id}`,
+        imageUrl: p ? p.image : "",
+      };
+    },
+  },
+  { onImage: true }
+);

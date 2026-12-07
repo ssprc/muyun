@@ -1,0 +1,4 @@
+/* 新建 / 编辑地址 */
+.wx-form-first { margin-top: 0; padding-top: 4px; }
+.wx-revoke { margin-top: 8px; }
+.wx-danger-text { color: var(--danger); }

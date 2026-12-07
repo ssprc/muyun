@@ -1,0 +1,80 @@
+<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="{{id ? '编辑地址' : '新增地址'}}" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-form-section wx-form-first">
+        <view class="wx-field wx-field-first">
+          <view class="wx-flabel">收件人</view>
+          <input
+            class="wx-input {{errors.name ? 'is-invalid' : ''}} {{focus === 'name' ? 'is-focus' : ''}}"
+            value="{{form.name}}"
+            data-key="name"
+            maxlength="20"
+            placeholder="姓名"
+            placeholder-class="wx-ph"
+            bindinput="onField"
+            bindfocus="onFocus"
+            bindblur="onBlur"
+          />
+          <view wx:if="{{errors.name}}" class="wx-error"><wicon name="alert" size="16" />{{errors.name}}</view>
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">手机号</view>
+          <input
+            class="wx-input {{errors.phone ? 'is-invalid' : ''}} {{focus === 'phone' ? 'is-focus' : ''}}"
+            type="number"
+            maxlength="11"
+            value="{{form.phone}}"
+            data-key="phone"
+            placeholder="11 位手机号"
+            placeholder-class="wx-ph"
+            bindinput="onField"
+            bindfocus="onFocus"
+            bindblur="onBlur"
+          />
+          <view wx:if="{{errors.phone}}" class="wx-error"><wicon name="alert" size="16" />{{errors.phone}}</view>
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">所在地区</view>
+          <picker mode="region" value="{{regionArr}}" bindchange="onRegion">
+            <view class="wx-input wx-picker {{form.region ? '' : 'is-ph'}} {{errors.region ? 'is-invalid' : ''}}">{{form.region || '省、市、区'}}</view>
+          </picker>
+          <view wx:if="{{errors.region}}" class="wx-error"><wicon name="alert" size="16" />{{errors.region}}</view>
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">详细地址</view>
+          <input
+            class="wx-input {{errors.detail ? 'is-invalid' : ''}} {{focus === 'detail' ? 'is-focus' : ''}}"
+            value="{{form.detail}}"
+            data-key="detail"
+            maxlength="60"
+            placeholder="街道、门牌号"
+            placeholder-class="wx-ph"
+            bindinput="onField"
+            bindfocus="onFocus"
+            bindblur="onBlur"
+          />
+          <view wx:if="{{errors.detail}}" class="wx-error"><wicon name="alert" size="16" />{{errors.detail}}</view>
+        </view>
+
+        <view class="wx-field-row">
+          <view class="wx-flabel">设为默认地址</view>
+          <view class="wx-switch {{isDefault ? 'on' : ''}}" hover-class="none" bindtap="toggleDefault" aria-role="switch" aria-checked="{{isDefault}}">
+            <view class="wx-switch-track"></view>
+            <view class="wx-switch-knob"></view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{id}}" class="wx-form-section wx-revoke">
+        <button class="wx-btn-text wx-danger-text" hover-class="none" bindtap="remove">删除这个地址</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="wx-foot">
+    <button class="wx-btn wx-btn-primary wx-btn-block {{saving ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{saving}}" bindtap="save">
+      <view wx:if="{{saving}}" class="wx-spinner"></view>保存
+    </button>
+  </view>
+</view>

@@ -1,0 +1,26 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px; --tab-h: {{tabHeight}}px;">
+  <!-- 空馆时不显示标题，只留一句话 -->
+  <nav title="{{pieces.length ? '我的展馆' : ''}}" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view wx:if="{{!loading && !pieces.length}}" class="wx-empty">
+        <wicon name="seal" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">你的展馆还空着</view>
+        <view class="wx-p">在展厅买入的作品，确认收货后会自动入藏。线下买的，用档案卡上的编号认领。</view>
+        <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goClaim">认领藏品</button>
+        <button class="wx-btn-text" hover-class="none" bindtap="goHome">去逛逛</button>
+      </view>
+
+      <block wx:if="{{pieces.length}}">
+        <view class="wx-pavilion-sum wx-caption">已入藏 {{pieces.length}} 件，每件都有一份档案。</view>
+        <view class="wx-grid wx-pavilion-grid">
+          <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
+        </view>
+        <view class="wx-pavilion-more">
+          <button class="wx-btn wx-btn-quiet wx-btn-block" hover-class="wx-hover" bindtap="goClaim"><wicon name="scan" size="20" />认领藏品</button>
+        </view>
+      </block>
+    </view>
+  </view>
+  <view class="tab-pad"></view>
+</view>

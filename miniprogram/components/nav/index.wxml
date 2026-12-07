@@ -1,0 +1,15 @@
+<view wx:if="{{onImage}}" class="wx-float-nav" style="top: {{capsuleTop}}px;">
+  <view class="wx-back on-image" hover-class="wx-press" bindtap="goBack" role="button" aria-label="返回">
+    <wicon name="back" size="22" />
+  </view>
+</view>
+<!-- 没有标题也没有返回键：只给状态栏留白 -->
+<view wx:elif="{{!title && !back}}" class="wx-status-pad" style="height: {{statusBarHeight}}px;"></view>
+<view wx:else class="wx-nav" style="padding-top: {{statusBarHeight}}px;">
+  <view class="wx-nav-row" style="height: {{navHeight}}px;">
+    <view wx:if="{{back}}" class="wx-back" hover-class="wx-press" bindtap="goBack" role="button" aria-label="返回">
+      <wicon name="back" size="22" />
+    </view>
+    <view wx:if="{{title}}" class="wx-nav-title">{{title}}</view>
+  </view>
+</view>

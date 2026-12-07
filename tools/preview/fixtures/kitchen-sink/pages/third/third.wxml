@@ -1,0 +1,1 @@
+<view class="third"><text class="opts">{{opts}}</text><button class="btn-back" bindtap="back">back</button></view>

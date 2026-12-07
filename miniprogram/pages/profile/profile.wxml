@@ -1,0 +1,57 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px; --tab-h: {{tabHeight}}px;">
+  <nav title="我的" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <!-- 头像、昵称、手机号，点进去改资料 -->
+      <view class="wx-me" hover-class="wx-press" bindtap="goProfile" aria-role="button" aria-label="个人资料">
+        <view class="wx-avatar">
+          <image wx:if="{{user.avatarUrl}}" src="{{user.avatarUrl}}" mode="aspectFill" />
+          <wicon wx:else name="user" size="28" class="wx-avatar-ph" />
+        </view>
+        <view class="wx-me-l">
+          <view class="wx-h2">{{user.nickName || '设置昵称'}}</view>
+          <view class="wx-caption">{{user.phone ? phoneText : '未绑定手机号'}}</view>
+          <view class="wx-caption wx-me-sub">已入藏 {{owned}} 件</view>
+        </view>
+        <wicon name="chevron" size="20" class="wx-menu-ic" />
+      </view>
+
+      <!-- 我的订单：四个状态 -->
+      <view class="wx-orders">
+        <view class="wx-orders-h" hover-class="wx-press" bindtap="goOrders" aria-role="button">
+          <view class="wx-small">我的订单</view>
+          <view class="wx-menu-right"><view class="wx-caption">全部订单</view><wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        </view>
+        <view class="wx-orders-row">
+          <view
+            wx:for="{{orderStates}}"
+            wx:key="key"
+            class="wx-order-cell"
+            hover-class="wx-press"
+            bindtap="goOrders"
+            data-state="{{item.key}}"
+            aria-role="button"
+            aria-label="{{item.label}}"
+          >
+            <wicon name="{{item.icon}}" size="22" class="wx-order-ic" />
+            <view wx:if="{{item.count}}" class="wx-badge">{{item.count}}</view>
+            <view class="wx-caption">{{item.label}}</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 常用入口 -->
+      <view class="wx-menu" aria-role="nav" aria-label="我的">
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="goFavorites" aria-role="button">商品收藏<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="goAddresses" aria-role="button">收货地址<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        <button class="wx-menu-row" hover-class="wx-press" open-type="contact">联系客服<wicon name="chevron" size="20" class="wx-menu-ic" /></button>
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="goClaim" aria-role="button">认领藏品<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="pickTheme" aria-role="button">
+          界面风格<view class="wx-menu-right"><view class="wx-menu-value">{{theme === 'dark' ? '暗厅' : '浅色美术馆'}}</view><wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        </view>
+        <view wx:if="{{isAdmin}}" class="wx-menu-row wx-menu-work" hover-class="wx-press" bindtap="goWork" aria-role="button">商家工作台<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+      </view>
+    </view>
+  </view>
+  <view class="tab-pad"></view>
+</view>

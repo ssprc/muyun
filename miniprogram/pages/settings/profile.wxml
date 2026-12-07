@@ -1,0 +1,32 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="个人资料" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-form-section wx-form-first">
+        <view class="wx-setting-row">
+          <view class="wx-flabel">头像</view>
+          <button class="wx-avatar-btn" hover-class="none" open-type="chooseAvatar" bindchooseavatar="onAvatar" bindtap="onAvatarTap" aria-label="更换头像">
+            <view class="wx-avatar {{uploading ? 'is-busy' : ''}}">
+              <image wx:if="{{user.avatarUrl}}" src="{{user.avatarUrl}}" mode="aspectFill" />
+              <wicon wx:else name="user" size="28" class="wx-avatar-ph" />
+            </view>
+            <view class="wx-avatar-cam"><wicon name="camera" size="14" /></view>
+          </button>
+        </view>
+
+        <view class="wx-setting-row">
+          <view class="wx-flabel">昵称</view>
+          <input class="wx-input wx-setting-input" type="nickname" value="{{user.nickName}}" placeholder="填写昵称" placeholder-class="wx-ph" maxlength="20" bindblur="onNick" bindconfirm="onNick" />
+        </view>
+
+        <view class="wx-setting-row">
+          <view class="wx-flabel">手机号</view>
+          <view wx:if="{{user.phone}}" class="wx-small wx-num">{{phoneText}}</view>
+          <button wx:else class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" open-type="getPhoneNumber" bindgetphonenumber="onPhone" bindtap="onPhoneTap">绑定手机号</button>
+        </view>
+      </view>
+
+      <view class="wx-help wx-caption wx-setting-help">头像、昵称和手机号只用于订单和售后联系，不会给其他买家看到。手机号由微信验证后自动填入。</view>
+    </view>
+  </view>
+</view>

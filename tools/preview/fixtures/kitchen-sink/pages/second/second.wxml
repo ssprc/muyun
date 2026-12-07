@@ -1,0 +1,7 @@
+<view class="second">
+  <text class="visits">visits={{visits}}</text>
+  <text class="back-err">{{backErr}}</text>
+  <button class="btn-third" bindtap="goThird">third</button>
+  <button class="btn-index" bindtap="goIndex">index</button>
+  <button class="btn-back" bindtap="backAtRoot">back</button>
+</view>

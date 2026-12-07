@@ -1,0 +1,46 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/shop/shop",
+    "pages/pavilion/pavilion",
+    "pages/profile/profile",
+    "pages/series/series",
+    "pages/detail/detail",
+    "pages/checkout/checkout",
+    "pages/order/order",
+    "pages/orders/orders",
+    "pages/claimed/claimed",
+    "pages/claim/claim",
+    "pages/favorites/favorites",
+    "pages/address/list/list",
+    "pages/address/edit/edit",
+    "pages/settings/profile",
+    "pages/work/orders/orders",
+    "pages/work/pieces/pieces",
+    "pages/work/new/new"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F4F1EA"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#6B6357",
+    "selectedColor": "#1E1A16",
+    "backgroundColor": "#F4F1EA",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "首页" },
+      { "pagePath": "pages/shop/shop", "text": "商品" },
+      { "pagePath": "pages/pavilion/pavilion", "text": "展馆" },
+      { "pagePath": "pages/profile/profile", "text": "我的" }
+    ]
+  },
+  "usingComponents": {
+    "nav": "/components/nav/index",
+    "wicon": "/components/wicon/index",
+    "piece-card": "/components/piece-card/index"
+  },
+  "sitemapLocation": "sitemap.json"
+}

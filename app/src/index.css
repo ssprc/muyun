@@ -1,0 +1,172 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* 暖墨底 + 哑金：私人博物馆展陈 */
+    --background: 30 16% 5%;
+    --foreground: 40 28% 89%;
+    --card: 30 14% 8%;
+    --card-foreground: 40 28% 89%;
+    --popover: 30 14% 9%;
+    --popover-foreground: 40 28% 89%;
+    --primary: 38 44% 62%;
+    --primary-foreground: 32 30% 9%;
+    --secondary: 32 14% 13%;
+    --secondary-foreground: 40 24% 82%;
+    --muted: 32 12% 13%;
+    --muted-foreground: 36 13% 62%;
+    --accent: 36 22% 16%;
+    --accent-foreground: 40 30% 88%;
+    --destructive: 8 62% 52%;
+    --destructive-foreground: 40 28% 92%;
+    --border: 34 16% 17%;
+    --input: 34 16% 20%;
+    --ring: 38 44% 62%;
+    --radius: 0.5rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.3);
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+  }
+  .font-num {
+    font-family: "Cinzel", "Noto Serif SC", serif;
+    letter-spacing: 0.08em;
+  }
+  .text-gold {
+    color: hsl(var(--primary));
+  }
+  .tracking-widest-cn {
+    letter-spacing: 0.35em;
+  }
+  .gold-hairline {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--primary) / 0.55),
+      transparent
+    );
+    height: 1px;
+  }
+  .surface-grain {
+    background-image: radial-gradient(
+        ellipse 80% 55% at 50% -10%,
+        hsl(28 40% 16% / 0.55),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 65% 45% at 85% 110%,
+        hsl(20 45% 12% / 0.4),
+        transparent
+      );
+  }
+}
+
+/* 页面进入：只动 transform / opacity，内容默认可读 */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.page-enter {
+  animation: page-in 0.35s ease-out both;
+}
+
+/* 展签 stagger */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.rise-in {
+  animation: rise-in 0.45s ease-out both;
+}
+
+/* 认领成功：印章落下 */
+@keyframes seal-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-18deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-9deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-12deg);
+  }
+}
+.seal-stamp {
+  animation: seal-stamp 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.25s both;
+}
+
+/* 认领成功的柔光 */
+@keyframes glow-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.glow-in {
+  animation: glow-in 0.9s ease-out both;
+}
+
+/* 错误抖动 */
+@keyframes shake-x {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+.shake-x {
+  animation: shake-x 0.35s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .rise-in,
+  .seal-stamp,
+  .glow-in,
+  .shake-x {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,15 @@
+<view class="tabbar wx-scope {{theme === 'dark' ? 'theme-dark' : ''}}" style="padding-bottom: {{tabPad}}px;">
+  <view
+    wx:for="{{tabs}}"
+    wx:key="path"
+    class="wx-tab {{current === item.path ? 'is-on' : ''}}"
+    hover-class="none"
+    bindtap="switchTab"
+    data-path="{{item.path}}"
+    aria-role="tab"
+    aria-selected="{{current === item.path}}"
+  >
+    <wicon name="{{item.icon}}" size="24" />
+    <text class="wx-tab-text">{{item.text}}</text>
+  </view>
+</view>

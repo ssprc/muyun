@@ -1,0 +1,17 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="商品收藏" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view wx:if="{{pieces.length}}" class="wx-grid wx-fav-grid">
+        <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
+      </view>
+
+      <view wx:elif="{{!loading}}" class="wx-empty">
+        <wicon name="heart" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">还没有收藏</view>
+        <view class="wx-p">在作品详情页点一下心形，喜欢的那件就会留在这里。</view>
+        <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goShop">去逛逛</button>
+      </view>
+    </view>
+  </view>
+</view>

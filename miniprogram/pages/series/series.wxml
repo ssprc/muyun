@@ -1,0 +1,45 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <block wx:if="{{notFound}}">
+    <nav back title="系列" />
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-fail">
+          <wicon name="alert" size="40" class="wx-fail-ic" />
+          <view class="wx-h2">没有找到这个系列</view>
+          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goShop">去看看别的</button>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{series}}">
+    <nav back title="{{series.name}}" />
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-img wx-series-cover"><image src="{{series.cover}}" mode="aspectFill" /></view>
+
+        <view class="wx-plate wx-series-plate">
+          <view class="wx-no">{{series.family}}</view>
+          <view class="wx-h1">{{series.name}}</view>
+          <view class="wx-lead">{{series.intro}}</view>
+          <view class="wx-p wx-series-story">{{series.story}}</view>
+        </view>
+
+        <view class="wx-sec">
+          <view class="wx-sec-h">
+            <view class="wx-label">这个系列的作品</view>
+            <view class="wx-caption wx-num">{{pieces.length}} 件</view>
+          </view>
+          <view class="wx-grid">
+            <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
+          </view>
+        </view>
+
+        <view class="wx-note">
+          <wicon name="seal" size="20" class="wx-note-ic" />
+          <view class="wx-small">每一件都是独一件，在售的可以直接下单，入藏后不再出售。</view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

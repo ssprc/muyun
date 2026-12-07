@@ -1,0 +1,46 @@
+/* 语义令牌：--wall、--ink 这些按用途命名，两套主题名字相同、值不同。
+   页面根节点带 .wx（或标签栏的 .wx-scope），暗厅时再加 .theme-dark。
+   原始色板 --l-* / --d-* 挂在 page 上，见 app.wxss。 */
+.wx, .wx-scope {
+  --wall: var(--l-wall);
+  --paper: var(--l-paper);
+  --ink: var(--l-ink);
+  --ink-2: var(--l-ink-2);
+  --muted: var(--l-muted);
+  --line: var(--l-line);
+  --line-strong: var(--l-line-strong);
+  --accent: var(--l-accent);
+  --on-accent: var(--l-on-accent);
+  --btn: var(--l-btn);
+  --on-btn: var(--l-on-btn);
+  --danger: var(--l-danger);
+  --vitrine: var(--l-vitrine);
+  --on-vitrine: var(--l-on-vitrine);
+  --overlay: var(--l-overlay);
+  --on-image: var(--l-on-image);
+  --press: var(--l-press);
+  --veil: var(--l-veil);
+  --skeleton: var(--l-skeleton);
+}
+
+.theme-dark {
+  --wall: var(--d-wall);
+  --paper: var(--d-paper);
+  --ink: var(--d-ink);
+  --ink-2: var(--d-ink-2);
+  --muted: var(--d-muted);
+  --line: var(--d-line);
+  --line-strong: var(--d-line-strong);
+  --accent: var(--d-accent);
+  --on-accent: var(--d-on-accent);
+  --btn: var(--d-btn);
+  --on-btn: var(--d-on-btn);
+  --danger: var(--d-danger);
+  --vitrine: var(--d-vitrine);
+  --on-vitrine: var(--d-on-vitrine);
+  --overlay: var(--d-overlay);
+  --on-image: var(--d-on-image);
+  --press: var(--d-press);
+  --veil: var(--d-veil);
+  --skeleton: var(--d-skeleton);
+}

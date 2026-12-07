@@ -1,0 +1,4 @@
+{
+  "desc": "物相 · 数字展馆",
+  "rules": [{ "action": "allow", "page": "*" }]
+}

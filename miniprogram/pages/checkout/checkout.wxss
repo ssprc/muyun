@@ -1,0 +1,2 @@
+/* 确认订单：地址卡右边的两个文字按钮 */
+.wx-addr-acts { position: absolute; top: 50%; right: 12px; display: flex; gap: 8px; transform: translateY(-50%); }

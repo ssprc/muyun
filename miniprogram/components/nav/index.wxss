@@ -1,0 +1,27 @@
+/* 自定义导航栏。颜色靠继承：文字色和 CSS 变量都从页面的 .wx 根节点传下来。 */
+.wx-nav, .wx-status-pad { flex: none; }
+.wx-nav-row { display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+.wx-nav-title {
+  padding-left: 4px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: .04em;
+}
+.wx-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: var(--ink);
+}
+.wx-float-nav { position: absolute; z-index: 6; left: 16px; }
+.wx-back.on-image {
+  border: 1px solid var(--on-vitrine);
+  background: var(--on-image);
+  color: var(--on-vitrine);
+}
+.wx-press { opacity: .82; }

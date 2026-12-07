@@ -1,0 +1,23 @@
+/* 个人资料 */
+.wx-form-first { margin-top: 0; }
+.wx-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; border-bottom: 1px solid var(--line); }
+.wx-setting-row .wx-flabel { margin-bottom: 0; }
+.wx-setting-input { width: 200px; text-align: right; }
+.wx-avatar-btn { position: relative; display: block; width: auto; margin: 0; padding: 0; background: transparent; line-height: 1; }
+.wx-avatar-btn::after { border: 0; }
+.wx-avatar-btn .wx-avatar { transition: opacity var(--t-fast) var(--ease); }
+.wx-avatar-btn .wx-avatar.is-busy { opacity: .4; }
+.wx-avatar-cam {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--btn);
+  color: var(--on-btn);
+}
+.wx-setting-help { margin: 16px 20px 0; }

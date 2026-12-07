@@ -1,0 +1,28 @@
+/* 标签栏画在页面内容之上，页面底部用 .tab-pad 给它留位置。
+   它不在页面的 .wx 里面，所以语义令牌要在这里重新映射一次。 */
+@import "../theme.wxss";
+
+.tabbar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  display: flex;
+  padding: 8px 0 20px;
+  border-top: 1px solid var(--line);
+  background: var(--veil);
+  color: var(--muted);
+  font-family: var(--font-body);
+}
+.wx-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+}
+.wx-tab-text { font-size: 12px; line-height: 1; letter-spacing: .04em; }
+.wx-tab.is-on { color: var(--ink); font-weight: 500; }

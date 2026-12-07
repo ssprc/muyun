@@ -1,0 +1,14 @@
+/* 作品详情 */
+/* 首图从上方裁切（图片底部的标识留在画面里）：图框 115% 高、贴底 */
+.wx-hero-full { position: relative; width: 100%; aspect-ratio: 390 / 340; overflow: hidden; background: var(--vitrine); }
+.wx-hero-full image { position: absolute; left: 0; bottom: 0; width: 100%; height: 115%; }
+
+.wx-thumbs { display: flex; gap: 12px; padding: 16px 20px 0; }
+.wx-thumb { width: 56px; height: 56px; overflow: hidden; border: 1px solid var(--line); background: var(--vitrine); }
+.wx-thumb image { display: block; width: 100%; height: 100%; }
+.wx-thumb.is-on { border: 2px solid var(--ink); }
+
+.wx-series-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; margin-top: 4px; margin-left: -4px; padding: 0 4px; font-size: 14px; font-weight: 500; color: var(--accent); }
+
+/* 收藏后的心形 */
+.wx-iconbtn.is-fav { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }

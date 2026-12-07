@@ -1,0 +1,56 @@
+<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="认领藏品" home="/pages/pavilion/pavilion" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-claim-intro wx-p">线下买的作品，用随货档案卡上的两个号码，把它收进你的展馆。</view>
+
+      <view class="wx-claim-form">
+        <view wx:if="{{formError}}" class="wx-error wx-error-top"><wicon name="alert" size="16" />{{formError}}</view>
+
+        <view class="wx-field">
+          <view class="wx-flabel">档案编号</view>
+          <input
+            class="wx-input wx-num {{errors.no ? 'is-invalid' : ''}}"
+            type="number"
+            maxlength="4"
+            value="{{form.no}}"
+            data-key="no"
+            placeholder="0000"
+            placeholder-class="wx-ph"
+            bindinput="onField"
+            aria-label="档案编号"
+          />
+          <view class="wx-help wx-caption">卡片正面的 4 位数字</view>
+          <view wx:if="{{errors.no}}" class="wx-error"><wicon name="alert" size="16" />{{errors.no}}</view>
+        </view>
+
+        <view class="wx-field">
+          <view class="wx-flabel">认领码</view>
+          <input
+            class="wx-input wx-num {{errors.code ? 'is-invalid' : ''}}"
+            type="number"
+            maxlength="4"
+            value="{{form.code}}"
+            data-key="code"
+            placeholder="0000"
+            placeholder-class="wx-ph"
+            bindinput="onField"
+            aria-label="认领码"
+          />
+          <view class="wx-help wx-caption">卡片背面的 4 位数字</view>
+          <view wx:if="{{errors.code}}" class="wx-error"><wicon name="alert" size="16" />{{errors.code}}</view>
+        </view>
+      </view>
+
+      <view class="wx-claim-scan">
+        <button class="wx-btn-text" hover-class="none" bindtap="scan"><wicon name="scan" size="20" />扫码认领</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="wx-foot">
+    <button class="wx-btn wx-btn-primary wx-btn-block {{busy ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{busy}}" bindtap="submit">
+      <view wx:if="{{busy}}" class="wx-spinner"></view>{{busy ? '认领中' : '认领'}}
+    </button>
+  </view>
+</view>

@@ -1,0 +1,67 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="订单" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-filter" aria-role="tablist" aria-label="按状态筛选">
+        <button
+          wx:for="{{tabs}}"
+          wx:key="key"
+          class="wx-ftab {{filter === item.key ? 'is-on' : ''}}"
+          hover-class="none"
+          bindtap="setFilter"
+          data-key="{{item.key}}"
+          aria-role="tab"
+          aria-selected="{{filter === item.key}}"
+        >{{item.label}} {{item.count}}</button>
+      </view>
+
+      <block wx:if="{{list.length}}">
+        <view wx:for="{{list}}" wx:key="_id" class="wx-order-item">
+          <view class="wx-row" hover-class="wx-press" bindtap="view" data-id="{{item._id}}">
+            <view class="wx-img"><image src="{{item.piece.image}}" mode="aspectFill" /></view>
+            <view class="wx-row-l">
+              <view class="wx-caption wx-num">{{item.noShort}}</view>
+              <view class="wx-small">{{item.piece.name}}</view>
+            </view>
+            <view class="wx-row-a">
+              <view class="wx-small wx-num">¥{{item.amountText}}</view>
+              <button class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" catchtap="openShip" data-id="{{item._id}}">
+                {{item.state === 'toShip' ? '发货' : item.state === 'shipped' ? '填单号' : '查看'}}
+              </button>
+            </view>
+          </view>
+        </view>
+      </block>
+
+      <view wx:else class="wx-empty">
+        <wicon name="truck" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">这里暂时没有订单</view>
+        <view class="wx-p">有新的订单会出现在这里。</view>
+      </view>
+
+      <view class="wx-menu">
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="goPieces" aria-role="button">作品管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 发货弹层 -->
+  <view wx:if="{{sheetVisible}}" class="wx-sheet-layer {{leaving ? 'is-leaving' : ''}}" catchtouchmove="noop" aria-role="dialog" aria-modal="true" aria-label="填写发货信息">
+    <view class="wx-sheet-backdrop" bindtap="closeSheet"></view>
+    <view class="wx-sheet wx-ship-sheet">
+      <view class="wx-grabber"></view>
+      <view class="wx-sheet-head"><view class="wx-h2">填写发货信息</view></view>
+      <view class="wx-field wx-field-first">
+        <view class="wx-flabel">快递公司</view>
+        <input class="wx-input" value="{{form.carrier}}" data-key="carrier" maxlength="20" placeholder="如：顺丰速运" placeholder-class="wx-ph" bindinput="onField" />
+      </view>
+      <view class="wx-field">
+        <view class="wx-flabel">快递单号</view>
+        <input class="wx-input wx-num" value="{{form.trackingNo}}" data-key="trackingNo" maxlength="30" placeholder="快递单号" placeholder-class="wx-ph" bindinput="onField" />
+      </view>
+      <button class="wx-btn wx-btn-primary {{saving ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{saving}}" bindtap="saveShip">
+        <view wx:if="{{saving}}" class="wx-spinner"></view>确认发货
+      </button>
+    </view>
+  </view>
+</view>

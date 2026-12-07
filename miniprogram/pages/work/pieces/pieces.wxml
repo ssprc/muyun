@@ -1,0 +1,43 @@
+<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="作品" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-filter" aria-role="tablist" aria-label="按状态筛选">
+        <button
+          wx:for="{{tabs}}"
+          wx:key="key"
+          class="wx-ftab {{filter === item.key ? 'is-on' : ''}}"
+          hover-class="none"
+          bindtap="setFilter"
+          data-key="{{item.key}}"
+          aria-role="tab"
+          aria-selected="{{filter === item.key}}"
+        >{{item.label}} {{item.count}}</button>
+      </view>
+
+      <block wx:if="{{list.length}}">
+        <view wx:for="{{list}}" wx:key="_id" class="wx-row" hover-class="wx-press" bindtap="edit" data-id="{{item._id}}">
+          <view class="wx-img"><image src="{{item.image}}" mode="aspectFill" lazy-load /></view>
+          <view class="wx-row-l">
+            <view class="wx-no">No. {{item.no}} · {{item.seriesName}}</view>
+            <view class="wx-small">{{item.name}}</view>
+          </view>
+          <view class="wx-row-a">
+            <view class="wx-caption">{{item.statusText}}</view>
+            <view class="wx-small wx-num">{{item.priceText}}</view>
+          </view>
+        </view>
+      </block>
+
+      <view wx:elif="{{loaded}}" class="wx-empty">
+        <wicon name="seal" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">这里还没有作品</view>
+        <view class="wx-p">新建一份档案，作品就有了编号和认领码。</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="wx-foot">
+    <button class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="goNew"><wicon name="plus" size="20" />新建档案</button>
+  </view>
+</view>

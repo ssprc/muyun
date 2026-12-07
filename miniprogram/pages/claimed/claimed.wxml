@@ -1,0 +1,24 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view wx:if="{{piece}}" class="wx-claimed">
+        <view class="wx-img"><image src="{{piece.image}}" mode="aspectFill" /></view>
+        <view class="wx-stamp">物相</view>
+        <view class="wx-h1">No. {{piece.no}} 已入藏</view>
+        <view class="wx-p">{{piece.name}}</view>
+        <view class="wx-caption wx-num">{{piece.claimedAt}}，{{via === 'claim' ? '认领自档案卡' : '购自物相展厅'}}</view>
+        <view class="wx-claimed-actions">
+          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goPavilion">去我的展馆</button>
+          <button class="wx-btn-text" hover-class="none" bindtap="openArchive">查看档案</button>
+        </view>
+      </view>
+
+      <view wx:else class="wx-fail">
+        <wicon name="alert" size="40" class="wx-fail-ic" />
+        <view class="wx-h2">没有找到这份档案</view>
+        <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goPavilion">去我的展馆</button>
+      </view>
+    </view>
+  </view>
+</view>

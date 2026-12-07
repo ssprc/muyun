@@ -1,0 +1,1 @@
+<view class="ic ic-{{name}}" style="width: {{size}}px; height: {{size}}px;"></view>

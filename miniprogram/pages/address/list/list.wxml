@@ -1,0 +1,30 @@
+<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="{{select ? '选择收货地址' : '收货地址'}}" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <block wx:if="{{addresses.length}}">
+        <view wx:for="{{addresses}}" wx:key="_id" class="wx-addr-item" hover-class="wx-press" bindtap="pick" data-id="{{item._id}}">
+          <view class="wx-addr-main">
+            <view class="wx-small">
+              <text>{{item.name}}</text>
+              <text class="wx-addr-phone wx-num">{{item.phone}}</text>
+              <text wx:if="{{item.isDefault}}" class="wx-tag">默认</text>
+            </view>
+            <view class="wx-p wx-addr-text">{{item.region[0]}} {{item.region[1]}} {{item.region[2]}} {{item.detail}}</view>
+          </view>
+          <button class="wx-btn-text" hover-class="none" catchtap="edit" data-id="{{item._id}}">编辑</button>
+        </view>
+      </block>
+
+      <view wx:elif="{{loaded}}" class="wx-empty">
+        <wicon name="pin" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">还没有收货地址</view>
+        <view class="wx-p">添一个地址，下单时就不用每次都填。</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="wx-foot">
+    <button class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="add"><wicon name="plus" size="20" />新增收货地址</button>
+  </view>
+</view>

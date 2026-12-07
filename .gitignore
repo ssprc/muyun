@@ -1,0 +1,22 @@
+# 代码上传密钥和营业执照，任何情况都不进仓库
+小程序注册相关信息/
+*.key
+*.pem
+.env
+.env.*
+
+# 依赖包和生成物
+node_modules/
+app/dist/
+tools/preview/out/
+__pycache__/
+*.pyc
+
+# 下载来的字体和 Python 工具，可以重新下载，做法见 AGENTS.md
+design/_cache/
+
+# 系统和编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

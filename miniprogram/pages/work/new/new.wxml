@@ -1,0 +1,118 @@
+<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="{{id ? '编辑档案' : '新建档案'}}" />
+  <view class="wx-clip">
+    <view class="wx-body">
+
+      <!-- 保存后：编号和认领码 -->
+      <view wx:if="{{saved}}" class="wx-claimed wx-saved">
+        <view class="wx-h2">{{id ? '档案已更新' : '档案已建立'}}</view>
+        <view class="wx-img wx-saved-img"><image src="{{saved.image}}" mode="aspectFill" /></view>
+        <view class="wx-plate wx-saved-card">
+          <view class="wx-h1">{{saved.name}}</view>
+          <view class="wx-small">{{saved.material}} · {{saved.seriesName}}</view>
+          <view class="wx-spec">
+            <view class="wx-dt">编号</view>
+            <view class="wx-dd wx-num">No. {{saved.no}}</view>
+            <view class="wx-dt">认领码</view>
+            <view class="wx-dd wx-num">{{saved.claimCode}}</view>
+            <view class="wx-dt">状态</view>
+            <view class="wx-dd">{{saved.statusText}}</view>
+          </view>
+        </view>
+        <view class="wx-help wx-caption">把编号与认领码印在随货档案卡上。线下卖出的作品，买家凭这两个号码认领入藏。</view>
+        <view class="wx-claimed-actions">
+          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goList">返回作品管理</button>
+          <button wx:if="{{!id}}" class="wx-btn-text" hover-class="none" bindtap="again">再录一件</button>
+          <button wx:else class="wx-btn-text" hover-class="none" bindtap="openArchive">查看详情页</button>
+        </view>
+      </view>
+
+      <!-- 表单 -->
+      <block wx:else>
+        <view class="wx-form-section">
+          <view class="wx-label">作品图</view>
+          <view class="wx-upload">
+            <view wx:for="{{images}}" wx:key="*this" class="wx-upload-slot">
+              <view class="wx-img"><image src="{{item}}" mode="aspectFill" bindtap="previewImage" data-index="{{index}}" /></view>
+              <view class="wx-upload-x" catchtap="removeImage" data-index="{{index}}" aria-role="button" aria-label="移除这张图"><wicon name="plus" size="12" class="wx-x-ic" /></view>
+            </view>
+            <view wx:if="{{images.length < 9}}" class="wx-upload-slot wx-upload-add" hover-class="wx-press" bindtap="addImage" aria-role="button" aria-label="添加作品图">
+              <wicon name="plus" size="20" />
+              <view class="wx-upload-label">{{uploading ? '上传中' : (images.length ? '继续添加' : '添加图片')}}</view>
+            </view>
+          </view>
+          <view class="wx-help wx-caption">第 1 张是主图，列表里显示的就是它；建议第 2 张放纹理特写。黑底，单顶光，45° 俯拍，正方形。最多 9 张。</view>
+        </view>
+
+        <view class="wx-form-section">
+          <view class="wx-field wx-field-first">
+            <view class="wx-flabel">系列</view>
+            <picker range="{{seriesNames}}" value="{{seriesIndex}}" bindchange="onSeries">
+              <view class="wx-input wx-picker {{seriesId ? '' : 'is-ph'}}">{{seriesLabel || '选择系列'}}</view>
+            </picker>
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">名称</view>
+            <input class="wx-input" value="{{form.name}}" data-key="name" maxlength="20" placeholder="如：龟背竹杯垫 · 双色" placeholder-class="wx-ph" bindinput="onField" />
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">木种</view>
+            <input class="wx-input" value="{{form.material}}" data-key="material" maxlength="12" placeholder="如：大红酸枝" placeholder-class="wx-ph" bindinput="onField" />
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">工艺</view>
+            <input class="wx-input" value="{{form.craft}}" data-key="craft" maxlength="40" placeholder="开料、雕刻、打磨、上蜡" placeholder-class="wx-ph" bindinput="onField" />
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">尺寸</view>
+            <input class="wx-input" value="{{form.size}}" data-key="size" maxlength="24" placeholder="长 × 宽 × 厚，单位 cm" placeholder-class="wx-ph" bindinput="onField" />
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">重量</view>
+            <input class="wx-input" value="{{form.weight}}" data-key="weight" maxlength="12" placeholder="如 68 g" placeholder-class="wx-ph" bindinput="onField" />
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">一句亮点</view>
+            <input class="wx-input" value="{{form.highlight}}" data-key="highlight" maxlength="40" placeholder="如：红金双色，分界自然" placeholder-class="wx-ph" bindinput="onField" />
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">物语</view>
+            <textarea class="wx-input wx-area" value="{{form.story}}" data-key="story" maxlength="300" placeholder="这件作品的故事、用料、设计心思（选填）" placeholder-class="wx-ph" bindinput="onField" />
+          </view>
+
+          <view class="wx-field-row">
+            <view class="wx-flabel">上架出售</view>
+            <view class="wx-switch {{onSale ? 'on' : ''}}" hover-class="none" bindtap="toggleSale" aria-role="switch" aria-checked="{{onSale}}">
+              <view class="wx-switch-track"></view>
+              <view class="wx-switch-knob"></view>
+            </view>
+          </view>
+          <view wx:if="{{onSale}}" class="wx-field">
+            <view class="wx-flabel">价格（元）</view>
+            <input class="wx-input wx-num" type="digit" value="{{form.price}}" data-key="price" maxlength="8" placeholder="如 168" placeholder-class="wx-ph" bindinput="onField" />
+            <view class="wx-help wx-caption">每件只有一个，卖出去就从在售里下架。</view>
+          </view>
+
+          <view class="wx-field-row">
+            <view class="wx-flabel">放到首页首位</view>
+            <view class="wx-switch {{featured ? 'on' : ''}}" hover-class="none" bindtap="toggleFeatured" aria-role="switch" aria-checked="{{featured}}">
+              <view class="wx-switch-track"></view>
+              <view class="wx-switch-knob"></view>
+            </view>
+          </view>
+          <view class="wx-help wx-caption">同一时间只有一件排在在售作品的最前面。</view>
+
+          <view wx:if="{{canRevoke}}" class="wx-revoke">
+            <button class="wx-btn-text wx-danger-text" hover-class="none" bindtap="revoke">撤销认领</button>
+          </view>
+        </view>
+      </block>
+    </view>
+  </view>
+
+  <view wx:if="{{!saved}}" class="wx-foot">
+    <button class="wx-btn wx-btn-primary wx-btn-block {{saving || uploading ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{saving || uploading}}" bindtap="save">
+      <view wx:if="{{saving}}" class="wx-spinner"></view>{{id ? '保存修改' : onSale ? '保存并上架' : '保存档案'}}
+    </button>
+  </view>
+</view>

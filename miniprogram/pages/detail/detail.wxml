@@ -1,0 +1,90 @@
+<view class="wx {{piece ? 'has-foot ' : ''}}{{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <!-- 没找到 -->
+  <block wx:if="{{notFound}}">
+    <nav back title="作品详情" />
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-fail">
+          <wicon name="alert" size="40" class="wx-fail-ic" />
+          <view class="wx-h2">没有找到这件作品</view>
+          <view class="wx-p">它可能还没有入档，或者已经下架。</view>
+          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goHome">回首页看看</button>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 作品 -->
+  <block wx:elif="{{piece}}">
+    <nav back onImage />
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-hero-full" bindtap="preview">
+          <image src="{{src}}" mode="aspectFill" />
+        </view>
+        <view wx:if="{{piece.images.length > 1}}" class="wx-thumbs" aria-role="group" aria-label="作品图片">
+          <view
+            wx:for="{{piece.images}}"
+            wx:key="*this"
+            class="wx-thumb {{view === index ? 'is-on' : ''}}"
+            hover-class="none"
+            bindtap="setView"
+            data-index="{{index}}"
+            aria-role="button"
+            aria-label="第 {{index + 1}} 张"
+          >
+            <image src="{{item}}" mode="aspectFill" />
+          </view>
+        </view>
+
+        <view class="wx-plate">
+          <view class="wx-no">No. {{piece.no}}</view>
+          <view class="wx-h1">{{piece.name}}</view>
+          <view class="wx-series-link" hover-class="wx-press" bindtap="goSeries" aria-role="button">{{piece.seriesName}} 系列<wicon name="chevron" size="14" /></view>
+          <view wx:if="{{piece.status === 'sale'}}" class="wx-state sale">在售，仅此一件</view>
+          <view wx:elif="{{piece.status === 'sold' || piece.status === 'pendingClaim'}}" class="wx-state">已售出</view>
+          <view wx:else class="wx-state claimed"><wicon name="seal" size="14" />已入藏，{{piece.claimedAt}}</view>
+          <view class="wx-lead">{{piece.highlight}}</view>
+          <view wx:if="{{piece.status === 'sale'}}" class="wx-price wx-price-lg">¥{{priceText}}</view>
+          <view class="wx-spec">
+            <block wx:for="{{specs}}" wx:key="k">
+              <view class="wx-dt">{{item.k}}</view>
+              <view class="wx-dd">{{item.v}}</view>
+            </block>
+          </view>
+        </view>
+
+        <view class="wx-story">
+          <view class="wx-h2">关于这件</view>
+          <view class="wx-p">{{piece.story}}</view>
+        </view>
+
+        <!-- 同系列的其他作品 -->
+        <view wx:if="{{sameSeries.length}}" class="wx-sec">
+          <view class="wx-sec-h">
+            <view class="wx-label">同系列的其他作品</view>
+            <view class="wx-more" hover-class="wx-press" bindtap="goSeries">全部<wicon name="chevron" size="16" /></view>
+          </view>
+          <view class="wx-grid">
+            <piece-card wx:for="{{sameSeries}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openRel" />
+          </view>
+        </view>
+
+        <view wx:if="{{note}}" class="wx-note">
+          <wicon name="seal" size="20" class="wx-note-ic" />
+          <view class="wx-small">{{note}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="wx-foot">
+      <button class="wx-iconbtn" hover-class="wx-hover" open-type="share" aria-label="分享作品">
+        <wicon name="share" size="20" />
+      </button>
+      <button class="wx-iconbtn {{favorited ? 'is-fav' : ''}}" hover-class="wx-hover" bindtap="toggleFav" aria-label="{{favorited ? '取消收藏' : '收藏'}}">
+        <wicon name="heart" size="20" />
+      </button>
+      <button wx:if="{{piece.status === 'sale'}}" class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="buy">购买此件</button>
+    </view>
+  </block>
+</view>

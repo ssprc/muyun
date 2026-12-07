@@ -1,0 +1,4 @@
+/* 认领 */
+.wx-claim-intro { margin: 0 20px; }
+.wx-claim-form { padding: 0 20px; }
+.wx-claim-scan { margin-top: 8px; padding: 0 20px; }

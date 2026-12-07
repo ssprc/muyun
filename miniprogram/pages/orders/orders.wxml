@@ -1,0 +1,50 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="我的订单" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <scroll-view class="wx-filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="wx-filter wx-filter-tabs" aria-role="tablist" aria-label="按状态筛选">
+          <button
+            wx:for="{{tabs}}"
+            wx:key="key"
+            class="wx-ftab {{filter === item.key ? 'is-on' : ''}}"
+            hover-class="none"
+            bindtap="setFilter"
+            data-key="{{item.key}}"
+            aria-role="tab"
+            aria-selected="{{filter === item.key}}"
+          >{{item.label}} {{item.count}}</button>
+        </view>
+      </scroll-view>
+
+      <block wx:if="{{orders.length}}">
+        <view wx:for="{{orders}}" wx:key="_id" class="wx-order-item">
+          <view class="wx-row" hover-class="wx-press" bindtap="openOrder" data-id="{{item._id}}">
+            <view class="wx-img"><image src="{{item.piece.image}}" mode="aspectFill" /></view>
+            <view class="wx-row-l">
+              <view class="wx-caption">{{item.stateText}}</view>
+              <view class="wx-small">{{item.piece.name}}</view>
+            </view>
+            <view class="wx-price wx-num">¥{{item.amountText}}</view>
+          </view>
+          <view class="wx-row-actions">
+            <block wx:if="{{item.state === 'unpaid'}}">
+              <button class="wx-btn-text" hover-class="none" bindtap="cancelOrder" data-id="{{item._id}}">取消订单</button>
+              <button class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" bindtap="continuePay" data-id="{{item._id}}">继续支付</button>
+            </block>
+            <button wx:elif="{{item.state === 'shipped'}}" class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" bindtap="openOrder" data-id="{{item._id}}">确认收货</button>
+            <button wx:elif="{{item.state === 'done'}}" class="wx-btn-text" hover-class="none" bindtap="openArchive" data-piece="{{item.pieceId}}">查看档案</button>
+            <button wx:else class="wx-btn-text" hover-class="none" bindtap="openOrder" data-id="{{item._id}}">订单详情</button>
+          </view>
+        </view>
+      </block>
+
+      <view wx:elif="{{loaded}}" class="wx-empty">
+        <wicon name="card" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">{{filter ? '这里还没有订单' : '还没有订单'}}</view>
+        <view class="wx-p">{{filter ? '这个状态下暂时没有订单。' : '作品都是独一件，看中了就可以直接下单。'}}</view>
+        <button wx:if="{{!filter}}" class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goShop">去逛逛</button>
+      </view>
+    </view>
+  </view>
+</view>

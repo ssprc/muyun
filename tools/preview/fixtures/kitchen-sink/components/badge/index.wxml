@@ -1,0 +1,6 @@
+<view class="badge {{flag ? 'is-flag' : ''}}" bindtap="onInner">
+  <text class="badge-count">{{count}}</text>
+  <dot />
+  <slot></slot>
+  <text class="badge-meta">obs={{obs}} att={{attached}} ready={{ready}} shown={{shown}}</text>
+</view>

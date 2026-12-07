@@ -1,0 +1,95 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px; --tab-h: {{tabHeight}}px;">
+  <nav />
+
+  <!-- 加载中 -->
+  <block wx:if="{{loading}}">
+    <view class="wx-mast">
+      <view class="wx-seal wx-skel"></view>
+      <view class="wx-skel wx-skel-line wx-skel-mark"></view>
+    </view>
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-skel wx-skel-img wx-skel-banner"></view>
+        <view class="wx-skel-lines">
+          <view class="wx-skel wx-skel-line w40"></view>
+        </view>
+        <view class="wx-skel wx-skel-img wx-skel-card"></view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 加载失败 -->
+  <block wx:elif="{{netError}}">
+    <view class="wx-mast">
+      <view class="wx-seal">物相</view>
+      <view class="wx-wordmark">物相</view>
+    </view>
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-fail">
+          <wicon name="alert" size="40" class="wx-fail-ic" />
+          <view class="wx-h2">首页没能打开</view>
+          <view class="wx-p">网络连接不上。你的展馆和订单不受影响。</view>
+          <block wx:if="{{canRetry}}">
+            <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="retry">
+              <wicon name="refresh" size="20" />重试
+            </button>
+            <button class="wx-btn-text" hover-class="none" open-type="contact">联系客服</button>
+          </block>
+          <button wx:else class="wx-btn wx-btn-primary" hover-class="wx-hover" open-type="contact">联系客服</button>
+          <view class="wx-caption wx-fail-code">{{retries >= 3 ? '已重试 3 次。' : ''}}错误编号 {{errorCode}}</view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 首页 -->
+  <block wx:else>
+    <view class="wx-mast" bindlongpress="resetDemo">
+      <view class="wx-seal">物相</view>
+      <view class="wx-wordmark">物相</view>
+    </view>
+
+    <view class="wx-clip">
+      <view class="wx-body">
+        <!-- 轮播图：左右滑，点图跳到系列或某一件 -->
+        <view wx:if="{{banners.length}}" class="wx-carousel">
+          <scroll-view class="wx-track" scroll-x enhanced show-scrollbar="{{false}}" scroll-with-animation scroll-left="{{trackLeft}}" bindscroll="onTrackScroll">
+            <view class="wx-track-in">
+              <view wx:for="{{banners}}" wx:key="_id" class="wx-slide" hover-class="wx-press" bindtap="openBanner" data-index="{{index}}">
+                <view class="wx-img">
+                  <image src="{{item.image}}" mode="aspectFill" />
+                  <view wx:if="{{item.title}}" class="wx-slide-l">
+                    <view class="wx-h2">{{item.title}}</view>
+                    <view wx:if="{{item.subtitle}}" class="wx-small">{{item.subtitle}}</view>
+                  </view>
+                </view>
+              </view>
+            </view>
+          </scroll-view>
+          <view wx:if="{{banners.length > 1}}" class="wx-dots" aria-label="轮播图位置">
+            <view wx:for="{{banners}}" wx:key="_id" class="wx-dot {{bannerIndex === index ? 'is-on' : ''}}" bindtap="jumpBanner" data-index="{{index}}"></view>
+          </view>
+        </view>
+
+        <!-- 在售作品 -->
+        <view class="wx-sec {{banners.length ? '' : 'first'}}">
+          <view class="wx-sec-h">
+            <view class="wx-label">在售作品</view>
+            <view class="wx-more" hover-class="wx-press" bindtap="goShop">全部商品<wicon name="chevron" size="16" /></view>
+          </view>
+          <view wx:if="{{pieces.length}}" class="wx-grid">
+            <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
+          </view>
+          <view wx:else class="wx-empty wx-empty-home">
+            <wicon name="gallery" size="56" class="wx-empty-ic" />
+            <view class="wx-h2">新作品正在准备</view>
+            <view class="wx-p">第一批作品入档之后，会出现在这里。</view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view class="tab-pad"></view>
+</view>

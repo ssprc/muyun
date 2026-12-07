@@ -1,0 +1,93 @@
+/* 物相 · 浅色美术馆 设计令牌
+   颜色按用途命名；暗厅只换值，不换名字。 */
+:root {
+  color-scheme: light;
+
+  /* 颜色 */
+  --wall: #F4F1EA;        /* 展墙：页面底色 */
+  --paper: #FBF9F4;       /* 展签：信息区、输入框底色 */
+  --ink: #1E1A16;         /* 主文字、主按钮底 */
+  --ink-2: #4F4840;       /* 次级文字 */
+  --muted: #6B6357;       /* 辅助文字、标签 */
+  --line: #DAD3C6;        /* 细分隔线、图片描边 */
+  --line-strong: #857C6E; /* 输入框、次级按钮描边（对比度 3:1 以上） */
+  --accent: #8A2E20;      /* 唯一强调色：取自大红酸枝芯材 */
+  --on-accent: #FBF9F4;
+  --btn: #1E1A16;         /* 主按钮 */
+  --on-btn: #FBF9F4;
+  --danger: #B3261E;      /* 仅用于错误提示 */
+  --vitrine: #0D0B09;     /* 展柜：产品图底色 */
+  --on-vitrine: #F1C9B8;  /* 展柜上的文字，强调色的浅调 */
+  --desk: #E6E2DA;        /* 原型外壳：手机屏幕之外的桌面 */
+
+  /* 半透明层：都由上面的颜色加透明度得来 */
+  --overlay: rgba(20, 16, 12, .48);      /* 弹层背后的遮罩 */
+  --on-image: rgba(20, 16, 12, .6);      /* 压在图片上的按钮底 */
+  --press: rgba(30, 26, 22, .06);        /* 按下时的反馈 */
+  --veil: rgba(244, 241, 234, .94);      /* 底栏的底 */
+  --capsule-bg: rgba(251, 249, 244, .72);
+  --capsule-line: rgba(30, 26, 22, .22);
+  --skeleton: rgba(30, 26, 22, .08);     /* 加载中的占位块 */
+  --home-bar: rgba(30, 26, 22, .3);      /* 手势条 */
+
+  /* 字体：两套 */
+  --font-display: "WX Serif", "Songti SC", "STSong", "SimSun", serif;
+  --font-body: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", -apple-system, "Segoe UI", sans-serif;
+
+  /* 字号：7 级 */
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-30: 30px;
+
+  /* 间距：4 的倍数 */
+  --s-4: 4px;
+  --s-8: 8px;
+  --s-12: 12px;
+  --s-16: 16px;
+  --s-20: 20px;
+  --s-24: 24px;
+  --s-32: 32px;
+  --s-40: 40px;
+  --s-48: 48px;
+
+  /* 圆角：图片和卡片直角，按钮和输入框 2px，图标按钮圆形 */
+  --r-0: 0px;
+  --r-1: 2px;
+  --r-round: 999px;
+
+  /* 动效 */
+  --t-fast: 100ms;
+  --t-base: 150ms;
+  --t-enter: 240ms;
+  --t-screen: 320ms;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --wall: #100D0A;
+  --paper: #171310;
+  --ink: #E8DFD0;
+  --ink-2: #CFC3B0;
+  --muted: #A89C89;
+  --line: #2C251D;
+  --line-strong: #7A7062;
+  --accent: #E6A794;
+  --on-accent: #171310;
+  --btn: #E8DFD0;
+  --on-btn: #171310;
+  --danger: #F28B7D;
+  --overlay: rgba(20, 16, 12, .64);
+  --on-image: rgba(20, 16, 12, .6);
+  --press: rgba(232, 223, 208, .08);
+  --veil: rgba(16, 13, 10, .94);
+  --capsule-bg: rgba(23, 19, 16, .72);
+  --capsule-line: rgba(232, 223, 208, .28);
+  --skeleton: rgba(232, 223, 208, .08);
+  --home-bar: rgba(232, 223, 208, .4);
+  --desk: #070605;
+}

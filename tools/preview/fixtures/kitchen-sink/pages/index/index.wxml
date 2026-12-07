@@ -1,0 +1,72 @@
+<template name="row">
+  <view class="t-row t-combine" data-id="{{id}}">a={{a}};b={{b}};extra={{extra}};flag={{flag}};id={{id}}</view>
+</template>
+<template name="pair">
+  <text class="t-pair">{{x}}-{{y}}</text>
+</template>
+
+<view class="page" style="padding: 20rpx;">
+  <view class="box">box</view>
+  <view class="box box-rpx">rpx</view>
+  <view hidden="{{!showHidden}}" class="hid">hidden-me</view>
+  <view hidden="{{showHidden}}" class="hid2">hidden-2</view>
+  <swiper class="unknown"><view>inner</view></swiper>
+
+  <!-- templates: spread + literal, combine syntax, key: value syntax -->
+  <block wx:for="{{rows}}" wx:for-item="row" wx:for-index="ri" wx:key="id">
+    <template is="row" data="{{...row, extra: label, flag: ri > 0}}" />
+  </block>
+  <template is="pair" data="{{x: 7, y: 'eight'}}" />
+  <template is="pair" data="{{x: label, y: count}}" />
+
+  <!-- if / elif / else -->
+  <view class="chain"><text wx:if="{{state === 0}}">zero</text><text wx:elif="{{state === 1}}">one</text><text wx:else>many</text></view>
+  <view class="btn-state" data-s="2" bindtap="setState">set 2</view>
+  <!-- standalone wx:if (no elif/else) and wx:for + wx:if on the same element -->
+  <view wx:if="{{showHidden}}" class="solo-if">solo</view>
+  <view wx:for="{{3}}" wx:if="{{item > 0}}" class="for-if">{{item}}</view>
+
+  <!-- loops: number, nested with reused loop names -->
+  <view wx:for="{{3}}" class="num-loop">{{index}}:{{item}}</view>
+  <view wx:for="{{outer}}" wx:for-item="o" wx:for-index="oi" class="nested">
+    <view wx:for="{{o.items}}" wx:for-item="o" wx:for-index="ii" class="nested-in">{{oi}}-{{ii}}-{{o}}</view>
+  </view>
+
+  <!-- keyed list with inputs -->
+  <view class="list">
+    <view wx:for="{{items}}" wx:key="id" class="item" data-id="{{item.id}}">
+      <text class="item-name">{{item.name}}</text>
+      <input class="item-input" value="{{item.val}}" data-id="{{item.id}}" bindinput="onItemInput" />
+    </view>
+  </view>
+  <button class="btn-reverse" bindtap="reverse">reverse</button>
+
+  <!-- component with slot + custom event; bare attribute = true -->
+  <badge id="b1" count="{{count}}" flag label="{{label}}" bind:custom="onBadge">
+    <text class="slot-content">slot {{label}}</text>
+  </badge>
+  <button class="btn-count" bindtap="bump">bump</button>
+
+  <!-- catch stops bubbling -->
+  <view class="outer" bindtap="outerTap"><view class="inner-catch" catchtap="innerTap">catch</view><view class="inner-bind" bindtap="innerTap">bind</view></view>
+
+  <!-- picker -->
+  <picker mode="region" value="{{region}}" bindchange="onRegion" bindcancel="onRegionCancel"><view class="pick">region: {{regionText}}</view></picker>
+
+  <!-- scroll-view -->
+  <scroll-view class="sv" scroll-y style="height: 60px;" bindscrolltolower="onLower"><view style="height: 300px;" class="sv-content">sv</view></scroll-view>
+
+  <!-- inputs -->
+  <view class="btn-focus" bindtap="focusNow">focus</view>
+  <input class="in-focus" focus="{{wantFocus}}" placeholder="ph" placeholder-class="ph-red" maxlength="3" bindinput="onInput" bindfocus="onFocus" bindblur="onBlur" bindconfirm="onConfirm" value="{{text}}" />
+  <textarea class="ta" auto-height value="{{ta}}" bindinput="onTa" />
+
+  <!-- images -->
+  <image class="img-ok" src="/images/ok.png" mode="widthFix" bindload="onImgLoad" />
+  <image class="img-bad" src="/images/missing.png" binderror="onImgError" />
+  <image class="img-mode" src="/images/ok.png" mode="aspectFit" lazy-load />
+
+  <button class="btn-hover" hover-class="pressed" hover-stay-time="50" bindtap="noop">hover</button>
+  <view class="press-target" bindlongpress="onLong" bindtap="noop">long</view>
+  <label class="lbl">label<form class="frm"><button form-type="submit" class="btn-submit" disabled="{{busy}}">submit</button></form></label>
+</view>

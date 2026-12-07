@@ -1,0 +1,31 @@
+/* 我的 */
+.wx-me { display: flex; align-items: center; gap: 16px; margin: 16px 20px 0; padding: 12px 0 20px; min-height: 44px; }
+.wx-me-l { flex: 1; min-width: 0; }
+.wx-me-l .wx-h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wx-me-sub { margin-top: 2px; }
+
+.wx-orders { margin: 0 20px; border-top: 1px solid var(--line); }
+.wx-orders-h { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+.wx-orders-row { display: flex; padding-bottom: 8px; }
+.wx-order-cell { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 64px; padding-top: 8px; }
+.wx-order-ic { color: var(--ink); }
+.wx-badge {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.wx-menu-value { margin-right: 8px; color: var(--muted); font-size: 14px; }
+.wx-menu-right { display: flex; align-items: center; }
+.wx-menu-work { margin-top: 24px; border-top: 1px solid var(--line); }

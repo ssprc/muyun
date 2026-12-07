@@ -1,0 +1,9 @@
+<view wx:if="{{piece}}" class="wx-card" hover-class="wx-press" bindtap="open">
+  <view class="wx-img"><image src="{{piece.image}}" mode="aspectFill" lazy-load /></view>
+  <view class="wx-card-l">
+    <view class="wx-no">No. {{piece.no}}</view>
+    <view class="wx-small">{{piece.name}}</view>
+    <view wx:if="{{piece.status === 'sale'}}" class="wx-price">¥{{piece.priceText}}</view>
+    <view wx:else class="wx-caption">{{piece.tail}}</view>
+  </view>
+</view>

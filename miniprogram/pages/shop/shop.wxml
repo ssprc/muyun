@@ -1,0 +1,39 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px; --tab-h: {{tabHeight}}px;">
+  <nav title="商品" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-sec wx-sec-first">
+        <view class="wx-sec-h">
+          <view class="wx-label">全部系列</view>
+          <view wx:if="{{series.length}}" class="wx-caption wx-num">{{series.length}} 个</view>
+        </view>
+
+        <view wx:if="{{loading}}" class="wx-grid">
+          <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="wx-card">
+            <view class="wx-skel wx-skel-img"></view>
+            <view class="wx-card-l"><view class="wx-skel wx-skel-line w60"></view></view>
+          </view>
+        </view>
+
+        <view wx:elif="{{series.length}}" class="wx-grid">
+          <view wx:for="{{series}}" wx:key="_id" class="wx-series" hover-class="wx-press" bindtap="openSeries" data-id="{{item._id}}">
+            <view class="wx-img"><image src="{{item.cover}}" mode="aspectFill" lazy-load /></view>
+            <view class="wx-card-l">
+              <view class="wx-caption">{{item.family}}</view>
+              <view class="wx-small">{{item.name}}</view>
+              <view class="wx-caption wx-series-count">{{item.onSaleCount ? '在售 ' + item.onSaleCount + ' 件' : '暂时售罄'}}</view>
+              <view wx:if="{{item.priceText}}" class="wx-price">{{item.priceText}}{{item.onSaleCount > 1 ? ' 起' : ''}}</view>
+            </view>
+          </view>
+        </view>
+
+        <view wx:else class="wx-empty">
+          <wicon name="grid" size="56" class="wx-empty-ic" />
+          <view class="wx-h2">系列正在整理</view>
+          <view class="wx-p">新的系列入档之后，会出现在这里。</view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="tab-pad"></view>
+</view>

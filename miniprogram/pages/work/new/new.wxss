@@ -1,0 +1,43 @@
+/* 商家 · 新建 / 编辑档案 */
+.wx-upload { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.wx-upload-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 12px;
+}
+.wx-upload-slot .wx-img { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.wx-upload-add { border-style: dashed; }
+.wx-upload-label { position: relative; z-index: 1; margin-top: 4px; color: var(--muted); }
+/* 图片右上角的移除按钮 */
+.wx-upload-x {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--on-image);
+  color: var(--on-vitrine);
+}
+.wx-x-ic { transform: rotate(45deg); }
+.wx-form-section .wx-help { margin-top: 8px; }
+.wx-revoke { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
+.wx-danger-text { color: var(--danger); }
+
+.wx-saved .wx-h2 { margin-top: 0; }
+.wx-saved-img { margin-top: 16px; }
+.wx-saved-card { margin: 0; padding: 20px 0 0; border: 0; background: transparent; }
+.wx-saved-card .wx-h1 { margin-top: 0; }
+.wx-saved-card .wx-small { margin-top: 8px; text-align: left; }
+.wx-saved .wx-help { margin-top: 16px; }
