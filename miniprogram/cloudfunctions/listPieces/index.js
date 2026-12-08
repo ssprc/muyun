@@ -2,7 +2,7 @@ const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-const ADMIN_OPENIDS = ["在此填入主理人的openid"];
+const ADMIN_OPENIDS = ["o3I5dxvDAU1DpZzjRG5coczWWQOA"];
 const statusOf = (p) => (p.owner ? "claimed" : p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "pendingClaim");
 
 // 商家作品列表：全量字段（含认领码）加推算出的状态、系列名，仅主理人可调

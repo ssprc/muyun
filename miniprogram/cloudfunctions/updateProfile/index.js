@@ -18,7 +18,9 @@ exports.main = async (event) => {
 
   const ref = db.collection("users").doc(OPENID);
   const { data } = await ref.get().catch(() => ({ data: null }));
-  const next = { nickName: "", avatarUrl: "", phone: "", phoneBoundAt: 0, createdAt: Date.now(), ...(data || {}), ...patch };
+  // 读回来的文档带着 _id，写入的内容里不要带它
+  const { _id, ...prev } = data || {};
+  const next = { nickName: "", avatarUrl: "", phone: "", phoneBoundAt: 0, createdAt: Date.now(), ...prev, ...patch };
   await ref.set({ data: next });
   return { ok: true, user: next };
 };

@@ -23,11 +23,13 @@ exports.main = async (event) => {
 
   const ref = db.collection("users").doc(OPENID);
   const { data } = await ref.get().catch(() => ({ data: null }));
+  // 读回来的文档带着 _id，写入的内容里不要带它
+  const { _id, ...prev } = data || {};
   const next = {
     nickName: "",
     avatarUrl: "",
     createdAt: Date.now(),
-    ...(data || {}),
+    ...prev,
     phone,
     phoneBoundAt: Date.now(),
     updatedAt: Date.now(),

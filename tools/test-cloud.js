@@ -1,0 +1,772 @@
+// 云函数（miniprogram/cloudfunctions/）的本地测试：用一个内存版的 wx-server-sdk 代替真实的云开发，
+// 在 Node 里按小程序端的调用方式跑这些函数。用法：node tools/test-cloud.js
+//
+// 它验证的是函数自己的逻辑：返回的字段、状态的流转、买家调不到商家接口、支付回调以查单为准。
+// 真实云开发的表现这里模拟不出来，要部署之后在模拟器里确认；凡是对真实接口的假设，都写在假实现里对应的位置。
+//
+// 云函数目录里没有装 wx-server-sdk。这里加载函数源码时把它换成下面的假实现，仓库里不多出任何依赖。
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const { build } = require("./cloud-init/build.js");
+
+const ROOT = path.join(__dirname, "..", "miniprogram");
+const fileOf = (name) => path.join(ROOT, "cloudfunctions", name, "index.js");
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+// ---------- 假的 wx-server-sdk ----------
+// 只实现这些函数用到的部分：集合上的 where / doc / orderBy / limit / field / get / count / add / update / set / remove，
+// command 的比较和自增，getWXContext，微信支付的统一下单和查单，手机号验证。
+function makeSdk() {
+  // 集合名 → Map(_id → 文档)。没建的集合不能读，只有写入会把它建出来，这两点按真实云开发的行为来
+  const tables = new Map();
+  const table = (name, write) => {
+    if (!tables.has(name)) {
+      if (!write) throw new Error(`database collection not exists: ${name}`);
+      tables.set(name, new Map());
+    }
+    return tables.get(name);
+  };
+  let seq = 0;
+  const ctx = { OPENID: "o-buyer", APPID: "wx-test", ENV: "env-test" };
+  // 微信支付那边的账：测试里标成「真的付了」的订单，查单才回 SUCCESS。
+  // amountField 可以换成别的写法，用来看 payCallback 挡不挡得住字段名和预期不一样的情况
+  const wepay = { paid: new Map(), down: false, amountField: "totalFee", unified: [], queries: [] };
+
+  const isCmd = (v) => !!v && typeof v === "object" && v.__cmd;
+  const cmd = (op, v) => ({ __cmd: op, v });
+  const command = {
+    lt: (v) => cmd("lt", v),
+    gt: (v) => cmd("gt", v),
+    lte: (v) => cmd("lte", v),
+    gte: (v) => cmd("gte", v),
+    neq: (v) => cmd("neq", v),
+    in: (v) => cmd("in", v),
+    inc: (n) => cmd("inc", n),
+    set: (v) => cmd("set", v),
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function matches(value, cond) {
+    if (!isCmd(cond)) return same(value, cond);
+    switch (cond.__cmd) {
+      case "lt":
+        return value < cond.v;
+      case "gt":
+        return value > cond.v;
+      case "lte":
+        return value <= cond.v;
+      case "gte":
+        return value >= cond.v;
+      case "neq":
+        return value !== cond.v;
+      case "in":
+        return cond.v.includes(value);
+      default:
+        throw new Error(`假数据库不认识的查询：${cond.__cmd}`);
+    }
+  }
+
+  // 写入的内容里带 _id，按会出错处理：读回来的文档都带着它，写回去之前应该去掉
+  const guard = (data, what) => {
+    if (data && "_id" in data) throw new Error(`${what}：写入内容里带了 _id`);
+    return data;
+  };
+  const apply = (d, data) => {
+    Object.keys(data).forEach((k) => {
+      if (!isCmd(data[k])) d[k] = clone(data[k]);
+      else if (data[k].__cmd === "inc") d[k] = (d[k] || 0) + data[k].v;
+      else if (data[k].__cmd === "set") d[k] = clone(data[k].v);
+    });
+  };
+
+  // 链式调用和真实接口一样：每一步返回一个新的查询对象，原来的不变（函数会在同一个 collection 上接好几条链）
+  function collection(name) {
+    const make = (st) => {
+      const rows = () => {
+        let list = [...table(name).values()];
+        if (st.id !== null) list = list.filter((d) => d._id === st.id);
+        if (Object.keys(st.filter).length) list = list.filter((d) => Object.keys(st.filter).every((k) => matches(d[k], st.filter[k])));
+        if (st.order) {
+          const [f, dir] = st.order;
+          list.sort((a, b) => (a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0) * (dir === "desc" ? -1 : 1));
+        }
+        if (st.take !== Infinity) list = list.slice(0, st.take);
+        return list;
+      };
+      const view = (d) => (st.fields ? Object.keys(st.fields).reduce((o, k) => { if (k in d) o[k] = d[k]; return o; }, { _id: d._id }) : d);
+      return {
+        where: (filter) => make({ ...st, filter: { ...st.filter, ...filter } }),
+        doc: (id) => make({ ...st, id: String(id) }),
+        orderBy: (f, dir) => make({ ...st, order: [f, dir] }),
+        limit: (n) => make({ ...st, take: n }),
+        field: (p) => make({ ...st, fields: p }),
+        async get() {
+          // 查询返回 { data: [文档…] }；按 id 取一个只返回 { data: 文档 }，取不到会报错
+          if (st.id === null) return { data: rows().map((d) => clone(view(d))) };
+          if (!table(name).has(st.id)) throw new Error(`document.get:fail document with _id ${st.id} does not exist`);
+          return { data: clone(view(table(name).get(st.id))) };
+        },
+        async count() { return { total: rows().length }; },
+        async add({ data }) {
+          const _id = data._id != null ? String(data._id) : `id${++seq}`;
+          const t = table(name, true);
+          if (t.has(_id)) throw new Error(`add：_id 已存在 ${_id}`);
+          t.set(_id, { ...clone(data), _id });
+          return { _id };
+        },
+        async update({ data }) {
+          guard(data, "update");
+          const hit = rows();
+          hit.forEach((d) => apply(d, data));
+          return { stats: { updated: hit.length } };
+        },
+        async set({ data }) {
+          guard(data, "set");
+          if (st.id === null) throw new Error("假数据库：set 只支持 doc(id).set");
+          table(name, true).set(st.id, { ...clone(data), _id: st.id });
+          return { stats: { updated: 1 } };
+        },
+        async remove() {
+          const hit = rows();
+          hit.forEach((d) => table(name).delete(d._id));
+          return { stats: { removed: hit.length } };
+        },
+      };
+    };
+    return make({ filter: {}, id: null, order: null, take: Infinity, fields: null });
+  }
+
+  // 云存储：cloudPath → 文件大小。fileID 由路径决定，同一个路径再传一次还是同一个 fileID
+  const files = new Map();
+  async function createCollection(name) {
+    if (tables.has(name)) throw new Error("database collection already exists");
+    tables.set(name, new Map());
+  }
+
+  const sdk = {
+    DYNAMIC_CURRENT_ENV: "DYNAMIC",
+    init() {},
+    database: () => ({ collection, command, createCollection }),
+    getWXContext: () => ({ ...ctx }),
+    async uploadFile({ cloudPath, fileContent }) {
+      files.set(cloudPath, fileContent.length);
+      return { fileID: `cloud://env-test/${cloudPath}` };
+    },
+    openapi: {
+      phonenumber: {
+        // 真实接口换号码失败时抛错；返回的字段名是驼峰的 phoneInfo.phoneNumber
+        async getPhoneNumber({ code }) {
+          if (code !== "good") throw new Error(`openapi.phonenumber.getPhoneNumber:fail invalid code ${code}`);
+          return { phoneInfo: { phoneNumber: "13900001111", purePhoneNumber: "13900001111", countryCode: "86" } };
+        },
+      },
+    },
+    cloudPay: {
+      async unifiedOrder(params) {
+        wepay.unified.push(params);
+        return {
+          returnCode: "SUCCESS",
+          resultCode: "SUCCESS",
+          payment: { timeStamp: "1", nonceStr: params.nonceStr, package: "prepay_id=fake", signType: "RSA", paySign: "fake" },
+        };
+      },
+      // 入参用驼峰，返回也是驼峰（wx-server-sdk 会把微信返回的下划线写法转成驼峰）
+      async queryOrder(params) {
+        wepay.queries.push(params);
+        if (wepay.down) throw new Error("cloudPay.queryOrder:fail 网络不通");
+        const hit = wepay.paid.get(params.outTradeNo);
+        const res = { returnCode: "SUCCESS", resultCode: "SUCCESS", tradeState: hit ? "SUCCESS" : "NOTPAY", outTradeNo: params.outTradeNo };
+        if (hit) {
+          res.transactionId = hit.transactionId;
+          if (wepay.amountField) res[wepay.amountField] = hit.totalFee;
+        }
+        return res;
+      },
+    },
+    // 给测试用的后门
+    __: { ctx, wepay, tables, files, create: (name) => table(name, true), table: (name) => table(name), doc: (name, id) => table(name).get(String(id)) },
+  };
+  return sdk;
+}
+
+// ---------- 加载云函数 ----------
+// 函数里的商家白名单和商户号是写死的常量。测试需要换掉它们时改源码文本再加载，找不到就报错，
+// 所以测试里的主理人是 o-admin，和仓库里填的真实 openid 无关
+const CONSTANTS = {
+  admin: [/^const ADMIN_OPENIDS = \[.*\];$/m, 'const ADMIN_OPENIDS = ["o-admin"];'],
+  mch: [/^const SUB_MCH_ID = ".*";$/m, 'const SUB_MCH_ID = "1900000001";'],
+};
+const logs = [];
+// 执行一段函数源码：require("wx-server-sdk") 换成假实现，其余依赖（函数目录里的文件）按这个文件的位置照常解析
+function run(sdk, file, src) {
+  const local = require("module").createRequire(file);
+  const mod = { exports: {} };
+  new vm.Script(`(function (require, module, exports, __dirname) {\n${src}\n})`, { filename: file }).runInThisContext()(
+    (id) => (id === "wx-server-sdk" ? sdk : local(id)),
+    mod,
+    mod.exports,
+    path.dirname(file),
+  );
+  return mod.exports;
+}
+const loadFile = (sdk, file) => run(sdk, file, fs.readFileSync(file, "utf8"));
+function load(sdk, name, opts = {}) {
+  let src = fs.readFileSync(fileOf(name), "utf8");
+  Object.keys(opts).forEach((k) => {
+    if (!opts[k]) return;
+    const [from, to] = CONSTANTS[k];
+    assert.ok(from.test(src), `${name} 里没有找到要替换的内容：${from}`);
+    src = src.replace(from, to);
+  });
+  return run(sdk, fileOf(name), src);
+}
+
+const readJsonl = (f) => fs.readFileSync(path.join(ROOT, "cloud", "seed", f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+// 导入 cloud/seed 下的演示数据。作品和轮播图在种子文件里没有 _id，这里按编号给一个，测试里好引用
+function seed(sdk) {
+  const put = (name, rows, idOf) => rows.forEach((r) => sdk.__.create(name).set(idOf(r), { ...clone(r), _id: idOf(r) }));
+  put("series", readJsonl("series.json"), (s) => s._id);
+  put("pieces", readJsonl("pieces.json"), (p) => `p-${p.no}`);
+  put("banners", readJsonl("banners.json"), (b) => `b-${b.sort}`);
+}
+
+// 一个独立的云环境：带演示数据，8 个集合都建好，当前调用者是买家 o-buyer。bare 为真时什么都没有，像刚开通的环境
+function world({ withSeed = true, bare = false } = {}) {
+  const sdk = makeSdk();
+  const cache = new Map();
+  const get = (name, opts = {}) => {
+    const key = name + JSON.stringify(opts);
+    if (!cache.has(key)) cache.set(key, load(sdk, name, opts));
+    return cache.get(key);
+  };
+  // 和小程序端的 utils/api.js 一样：ok 为真时给数据，否则抛一个带 code 的错误。
+  // 带 admin 的调用：白名单换成测试值，调用者也换成主理人 o-admin，调完换回原来的调用者
+  const call = async (name, data, opts = {}) => {
+    const caller = sdk.__.ctx.OPENID;
+    if (opts.admin) sdk.__.ctx.OPENID = "o-admin";
+    try {
+      const result = await get(name, opts).main(data || {});
+      if (result && result.ok) return result;
+      const e = new Error((result && result.msg) || "操作失败");
+      e.code = (result && result.code) || "";
+      throw e;
+    } finally {
+      sdk.__.ctx.OPENID = caller;
+    }
+  };
+  if (bare) return { sdk, get, call };
+  if (withSeed) seed(sdk);
+  ["users", "addresses", "favorites", "orders"].forEach((c) => sdk.__.create(c));
+  return { sdk, get, call };
+}
+const as = (sdk, openid) => { sdk.__.ctx.OPENID = openid; };
+
+const ADMIN = { admin: true };
+const PAY = { mch: true };
+const ADDR = { name: "林晚舟", phone: "13800002061", region: ["浙江省", "杭州市", "西湖区"], detail: "满觉陇路 12 号" };
+const HIDDEN = ["claimCode", "owner", "orderId"];
+const noLeak = (piece, where) => HIDDEN.forEach((k) => assert.ok(!(k in piece), `${where} 不应返回 ${k}`));
+// 伪造的支付通知：字段和真的一模一样，但微信那边其实没有这笔付款
+const notice = (no, fee) => ({ returnCode: "SUCCESS", resultCode: "SUCCESS", outTradeNo: no, totalFee: fee, transactionId: "420000FAKE" });
+const snakeNotice = (no, fee) => ({ return_code: "SUCCESS", result_code: "SUCCESS", out_trade_no: no, total_fee: fee, transaction_id: "420000FAKE" });
+const payFor = (w, order, fee = order.amountFen) => w.sdk.__.wepay.paid.set(order.no, { totalFee: fee, transactionId: "420000REAL" });
+
+let passed = 0;
+const realError = console.error;
+console.error = (...a) => logs.push(a.map(String).join(" "));
+async function test(name, fn) {
+  logs.length = 0;
+  try {
+    await fn();
+    passed += 1;
+    console.log("✓", name);
+  } catch (e) {
+    console.log("✗", name, "\n   ", (e && e.stack) || e);
+    process.exitCode = 1;
+  }
+}
+const failsWith = (promise, code) =>
+  promise.then(
+    () => {
+      throw new Error(`应当失败（${code}）`);
+    },
+    (e) => {
+      assert.strictEqual(e.code, code, `错误码应为 ${code}，实际 ${e.code}：${e.message}`);
+      return e;
+    },
+  );
+
+const realNow = Date.now;
+let offset = 0;
+Date.now = () => realNow() + offset;
+const DAY = 24 * 3600 * 1000;
+
+(async () => {
+  // ---------- 空环境 ----------
+  await test("空环境：集合没建之前读会报错；建了空集合之后各页都能打开", async () => {
+    const w = world({ withSeed: false });
+    await assert.rejects(w.call("getHome"), /collection not exists/);
+    ["series", "pieces", "banners", "users", "addresses", "favorites", "orders", "counters"].forEach((c) => w.sdk.__.create(c));
+    for (const [name, key] of [["getHome", "banners"], ["getSeries", "series"], ["getGallery", "pieces"], ["getFavorites", "pieces"], ["getAddresses", "addresses"], ["getOrders", "orders"]]) {
+      const res = await w.call(name);
+      assert.deepStrictEqual(res[key], [], `${name} 在空集合上应返回空列表`);
+    }
+    assert.strictEqual((await w.call("getUser")).user.nickName, "");
+    assert.deepStrictEqual((await w.call("listPieces", {}, ADMIN)).pieces, []);
+    assert.deepStrictEqual((await w.call("listOrders", {}, ADMIN)).orders, []);
+    await failsWith(w.call("createPiece", { name: "x", seriesId: "s-x", material: "y", highlight: "z", images: ["a.jpg"] }, ADMIN), "INVALID");
+  });
+
+  await test("初始化函数：口令不对不动任何东西；口令对了建集合、传图片、写演示数据；重跑不重复、不重传", async () => {
+    const built = build(fs.mkdtempSync(path.join(os.tmpdir(), "wx-init-test-")));
+    const w = world({ bare: true });
+    const init = loadFile(w.sdk, built.file);
+    assert.strictEqual((await init.main({})).ok, false, "没带口令");
+    assert.strictEqual((await init.main({ token: "猜的" })).ok, false, "口令不对");
+    assert.deepStrictEqual([w.sdk.__.tables.size, w.sdk.__.files.size], [0, 0], "口令不对时不建集合、不传文件");
+
+    const first = await init.main({ token: built.token });
+    assert.strictEqual(first.ok, true);
+    assert.ok(Object.keys(first.collections).length === 8 && Object.values(first.collections).every((v) => v === "新建"), JSON.stringify(first.collections));
+    assert.deepStrictEqual([first.series, first.pieces.length, first.banners.length, first.uploaded], [4, 6, 3, 16]);
+    // 写进去的演示数据能被各页正常读出来：首页、系列、轮播图点进去的目标都在
+    const { banners, pieces } = await w.call("getHome");
+    assert.deepStrictEqual(pieces.map((p) => p.no), ["0007", "0005", "0008"]);
+    assert.ok(pieces.every((p) => p.images[0] === `cloud://env-test/pieces/p-${p.no}/01.jpg`), "作品图传到了云存储，按文档里约定的路径放");
+    assert.strictEqual(pieces[0].images.length, 3);
+    assert.deepStrictEqual(banners.map((b) => b.linkId), ["s-guibeizhu", "p-0007", "p-0005"]);
+    assert.ok(banners.every((b) => b.image === `cloud://env-test/banners/b-${b.sort}.jpg`));
+    assert.strictEqual((await w.call("getSeriesDetail", { id: banners[0].linkId })).series.name, "龟背竹杯垫");
+    for (const b of banners.slice(1)) assert.strictEqual((await w.call("getPiece", { id: b.linkId })).piece.no, b.linkId.slice(2), "轮播图链接的作品存在");
+    assert.strictEqual((await w.call("getSeries")).series.length, 4);
+    // 演示里等认领的两件，用种子里的认领码能认领
+    assert.strictEqual((await w.call("claimPiece", { no: "0001", code: "1101" })).ok, true);
+    assert.strictEqual((await w.call("claimPiece", { no: "0006", code: "6606" })).ok, true);
+
+    // 重跑：不重复写，也不重传
+    const again = await init.main({ token: built.token });
+    assert.ok(Object.values(again.collections).every((v) => v === "已有"));
+    assert.deepStrictEqual([again.series, again.uploaded, again.banners.length, again.pieces.filter((x) => x.endsWith("新建")).length], [0, 0, 0, 0]);
+    assert.deepStrictEqual([w.sdk.__.files.size, w.sdk.__.table("pieces").size, w.sdk.__.table("banners").size], [16, 6, 3]);
+    // 中途断了（比如传图时超时）：缺的那几条重跑会补上，已有的不动
+    w.sdk.__.table("pieces").delete("p-0007");
+    w.sdk.__.table("banners").delete("b-3");
+    const resumed = await init.main({ token: built.token });
+    assert.deepStrictEqual([resumed.pieces, resumed.banners, resumed.uploaded], [["0001 已有", "0003 已有", "0005 已有", "0006 已有", "0007 新建", "0008 已有"], ["茶则 · 一叶"], 4]);
+    assert.deepStrictEqual([w.sdk.__.table("pieces").size, w.sdk.__.table("banners").size], [6, 3]);
+    fs.rmSync(path.dirname(built.dir), { recursive: true, force: true });
+  });
+
+  // ---------- 浏览 ----------
+  await test("首页：轮播图 + 在售作品，首页首位排最前，不带认领码和主人", async () => {
+    const w = world();
+    const { banners, pieces } = await w.call("getHome");
+    assert.deepStrictEqual(banners.map((b) => b.sort), [1, 2, 3]);
+    assert.deepStrictEqual(pieces.map((p) => p.no), ["0007", "0005", "0008"]);
+    assert.strictEqual(pieces[0].seriesName, "龟背竹杯垫");
+    assert.strictEqual(pieces[0].image, pieces[0].images[0]);
+    pieces.forEach((p) => noLeak(p, "getHome"));
+  });
+
+  await test("商品：系列列表带件数和价格区间", async () => {
+    const w = world();
+    const { series } = await w.call("getSeries");
+    assert.deepStrictEqual(series.map((s) => s.name), ["龟背竹杯垫", "茶则", "镇纸", "香插"]);
+    const leaf = series[0];
+    assert.deepStrictEqual([leaf.pieceCount, leaf.onSaleCount, leaf.collectedCount, leaf.priceText], [3, 2, 0, "¥148–¥168"]);
+    assert.deepStrictEqual([series[2].onSaleCount, series[2].priceText], [0, ""]);
+  });
+
+  await test("系列详情：在售的排前面，不带认领码", async () => {
+    const w = world();
+    const { series, pieces } = await w.call("getSeriesDetail", { id: "s-guibeizhu" });
+    assert.strictEqual(series.name, "龟背竹杯垫");
+    assert.deepStrictEqual(pieces.map((p) => p.no), ["0007", "0008", "0001"]);
+    assert.ok(pieces.every((p) => p.seriesName === "龟背竹杯垫"));
+    pieces.forEach((p) => noLeak(p, "getSeriesDetail"));
+    await failsWith(w.call("getSeriesDetail", { id: "nope" }), "NOT_FOUND");
+  });
+
+  await test("作品详情：买家看不到认领码，主理人看得到；同系列不含自己", async () => {
+    const w = world();
+    const mine = await w.call("getPiece", { id: "p-0007" });
+    assert.strictEqual(mine.piece.status, "sale");
+    assert.strictEqual(mine.favorited, false);
+    assert.deepStrictEqual(mine.sameSeries.map((p) => p.no), ["0001", "0008"]);
+    noLeak(mine.piece, "getPiece（买家）");
+    mine.sameSeries.forEach((p) => noLeak(p, "getPiece 的同系列"));
+    const admin = await w.call("getPiece", { id: "p-0007" }, ADMIN);
+    assert.strictEqual(admin.piece.claimCode, "7707");
+    await failsWith(w.call("getPiece", { id: "nope" }), "NOT_FOUND");
+  });
+
+  // ---------- 用户 ----------
+  await test("个人资料：连着改两次、绑手机号，之前的内容都还在，返回里不带 _id", async () => {
+    const w = world();
+    const fresh = (await w.call("getUser")).user;
+    assert.deepStrictEqual(fresh, { nickName: "", avatarUrl: "", phone: "", phoneBoundAt: 0, createdAt: fresh.createdAt });
+    const one = await w.call("updateProfile", { nickName: "  林晚舟 " });
+    assert.strictEqual(one.user.nickName, "林晚舟");
+    const two = await w.call("updateProfile", { avatarUrl: "cloud://env/avatars/o-buyer.jpg" });
+    assert.deepStrictEqual([two.user.nickName, two.user.avatarUrl], ["林晚舟", "cloud://env/avatars/o-buyer.jpg"]);
+    const bound = await w.call("bindPhone", { code: "good" });
+    assert.deepStrictEqual([bound.user.nickName, bound.user.avatarUrl, bound.user.phone], ["林晚舟", "cloud://env/avatars/o-buyer.jpg", "13900001111"]);
+    assert.ok(bound.user.phoneBoundAt > 0);
+    assert.ok(!("_id" in bound.user), "返回的资料里不应带 _id");
+    await w.call("updateProfile", { nickName: "晚舟" });
+    const saved = (await w.call("getUser")).user;
+    assert.deepStrictEqual([saved.nickName, saved.phone], ["晚舟", "13900001111"]);
+    assert.ok(!("_id" in saved), "读出来的资料里不带 _id");
+    await failsWith(w.call("bindPhone", { code: "bad" }), "PHONE");
+    await failsWith(w.call("bindPhone", {}), "INVALID");
+    await failsWith(w.call("updateProfile", { nickName: "   " }), "INVALID");
+    await failsWith(w.call("updateProfile", {}), "INVALID");
+  });
+
+  // ---------- 地址簿 ----------
+  await test("地址簿：第一条自动成为默认并存进了数据库；换默认、编辑、删除都对", async () => {
+    const w = world();
+    await failsWith(w.call("saveAddress", { address: { ...ADDR, phone: "123" } }), "INVALID");
+    await failsWith(w.call("saveAddress", { address: { ...ADDR, region: ["浙江省"] } }), "INVALID");
+    const first = await w.call("saveAddress", { address: ADDR });
+    assert.strictEqual(first.addresses[0].isDefault, true, "第一条地址应当是默认");
+    assert.strictEqual((await w.call("getAddresses")).addresses[0].isDefault, true, "重新读出来也应当是默认");
+    // 两条地址的创建时间错开一秒。同一毫秒里建的两条没有确定的先后，排序结果不稳定
+    offset += 1000;
+    const second = await w.call("saveAddress", { address: { ...ADDR, name: "收件人二" } });
+    assert.deepStrictEqual(second.addresses.map((a) => [a.name, a.isDefault]), [["收件人二", false], ["林晚舟", true]], "新加的不是默认，第一条还是默认");
+    const id2 = second.id;
+    const swapped = await w.call("saveAddress", { id: id2, address: { ...ADDR, name: "收件人二", isDefault: true } });
+    assert.deepStrictEqual(swapped.addresses.map((a) => [a.name, a.isDefault]), [["收件人二", true], ["林晚舟", false]]);
+    as(w.sdk, "o-buyer2");
+    await failsWith(w.call("saveAddress", { id: id2, address: ADDR }), "NOT_FOUND");
+    as(w.sdk, "o-buyer");
+    const removed = await w.call("deleteAddress", { id: id2 });
+    assert.deepStrictEqual(removed.addresses.map((a) => [a.name, a.isDefault]), [["林晚舟", true]], "删掉默认的以后，剩下的一条成为默认");
+    assert.strictEqual((await w.call("getAddresses")).addresses[0].isDefault, true);
+    await failsWith(w.call("deleteAddress", { id: id2 }), "NOT_FOUND");
+    offset = 0;
+  });
+
+  await test("收藏：收藏和取消各一次，重复点不会存两条", async () => {
+    const w = world();
+    assert.deepStrictEqual((await w.call("toggleFavorite", { pieceId: "p-0007" })).favorited, true);
+    assert.deepStrictEqual((await w.call("toggleFavorite", { pieceId: "p-0007" })).favorited, false);
+    assert.deepStrictEqual((await w.call("toggleFavorite", { pieceId: "p-0007" })).favorited, true);
+    const { pieces } = await w.call("getFavorites");
+    assert.deepStrictEqual(pieces.map((p) => p.no), ["0007"]);
+    noLeak(pieces[0], "getFavorites");
+    as(w.sdk, "o-buyer2");
+    assert.deepStrictEqual((await w.call("getFavorites")).pieces, []);
+    as(w.sdk, "o-buyer");
+    await w.call("toggleFavorite", { pieceId: "p-0007" });
+    assert.deepStrictEqual((await w.call("getFavorites")).pieces, []);
+  });
+
+  // ---------- 认领 ----------
+  await test("认领：认领码不对会拒绝；认领后进我的展馆；别人不能重复认领；只有主理人能撤销", async () => {
+    const w = world();
+    await failsWith(w.call("claimPiece", { no: "0001", code: "0000" }), "WRONG_CODE");
+    await failsWith(w.call("claimPiece", { no: "9999", code: "1101" }), "NOT_FOUND");
+    const { piece } = await w.call("claimPiece", { no: "0001", code: "1101" });
+    assert.deepStrictEqual([piece.status, piece.mine], ["claimed", true]);
+    noLeak(piece, "claimPiece");
+    await failsWith(w.call("claimPiece", { no: "0001", code: "1101" }), "ALREADY_CLAIMED");
+    as(w.sdk, "o-buyer2");
+    await failsWith(w.call("claimPiece", { no: "0001", code: "1101" }), "ALREADY_CLAIMED");
+    await failsWith(w.call("revokeClaim", { id: "p-0001" }), "NO_AUTH");
+    assert.deepStrictEqual((await w.call("getGallery")).pieces, []);
+    as(w.sdk, "o-buyer");
+    const { pieces } = await w.call("getGallery");
+    assert.deepStrictEqual(pieces.map((p) => p.no), ["0001"]);
+    noLeak(pieces[0], "getGallery");
+    await w.call("revokeClaim", { id: "p-0001" }, ADMIN);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0001").owner, "");
+    as(w.sdk, "o-buyer2");
+    assert.strictEqual((await w.call("claimPiece", { no: "0001", code: "1101" })).ok, true);
+  });
+
+  // ---------- 商家权限 ----------
+  await test("商家接口：买家调用一律被拒", async () => {
+    const w = world();
+    assert.strictEqual((await w.call("adminCheck")).isAdmin, false);
+    assert.strictEqual((await w.call("adminCheck", {}, ADMIN)).isAdmin, true);
+    for (const [name, data] of [["listPieces", {}], ["createPiece", {}], ["updatePiece", { id: "p-0007", patch: {} }], ["revokeClaim", { id: "p-0001" }], ["listOrders", {}], ["shipOrder", { orderId: "x" }]]) {
+      await failsWith(w.call(name, data), "NO_AUTH");
+    }
+  });
+
+  await test("作品管理：新建的编号接着现有的往后排，首页首位只有一件，已入藏的不能改成上架", async () => {
+    const w = world();
+    const base = { name: "茶则 · 素", seriesId: "s-chaze", material: "大红酸枝", highlight: "素面，刀痕清晰", images: ["cloud://env/pieces/x/01.jpg"] };
+    await failsWith(w.call("createPiece", { ...base, seriesId: "nope" }, ADMIN), "INVALID");
+    await failsWith(w.call("createPiece", { ...base, onSale: true, priceFen: 0 }, ADMIN), "INVALID");
+    await failsWith(w.call("createPiece", { ...base, images: [] }, ADMIN), "INVALID");
+    const { piece: created } = await w.call("createPiece", { ...base, featured: true }, ADMIN);
+    assert.strictEqual(created.no, "0009");
+    assert.deepStrictEqual([created.seriesName, created.status, /^[1-9]\d{3}$/.test(created.claimCode)], ["茶则", "pendingClaim", true]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").featured, false, "首页首位让给了新建的这件");
+    const listed = (await w.call("listPieces", {}, ADMIN)).pieces;
+    assert.strictEqual(listed.length, 7);
+    assert.ok(listed.every((p) => "claimCode" in p && p.seriesName), "商家接口带认领码和系列名");
+    await failsWith(w.call("updatePiece", { id: created._id, patch: { onSale: true, priceFen: 0 } }, ADMIN), "INVALID");
+    await failsWith(w.call("updatePiece", { id: created._id, patch: { images: [] } }, ADMIN), "INVALID");
+    const { piece: updated } = await w.call("updatePiece", { id: created._id, patch: { priceFen: 9900, onSale: true, images: ["cloud://env/pieces/x/01.jpg", "cloud://env/pieces/x/02.jpg"] } }, ADMIN);
+    assert.deepStrictEqual([updated.priceFen, updated.images.length, updated.status], [9900, 2, "sale"]);
+    await w.call("claimPiece", { no: "0001", code: "1101" });
+    const { piece: claimedEdit } = await w.call("updatePiece", { id: "p-0001", patch: { onSale: true, priceFen: 100 } }, ADMIN);
+    assert.strictEqual(claimedEdit.onSale, false, "已入藏的作品不能改上架");
+    await failsWith(w.call("updatePiece", { id: "nope", patch: { name: "x" } }, ADMIN), "NOT_FOUND");
+  });
+
+  // ---------- 订单 ----------
+  await test("下单：要先有地址；不占作品；同一件的未付款订单不重复建；买家之间看不到彼此的订单", async () => {
+    const w = world();
+    await failsWith(w.call("createOrder", { pieceId: "p-0007", addressId: "nope" }), "INVALID");
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    await failsWith(w.call("createOrder", { pieceId: "p-0001", addressId }), "SOLD");
+    await failsWith(w.call("createOrder", { pieceId: "nope", addressId }), "NOT_FOUND");
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    assert.ok(/^WX\d{17}$/.test(order.no), `订单号格式：${order.no}`);
+    assert.deepStrictEqual([order.state, order.amountFen, order.piece.no, order.address.name], ["unpaid", 16800, "0007", "林晚舟"]);
+    assert.ok(!("user" in order), "订单里不带买家标识");
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, "", "下单不占作品");
+    const again = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    assert.strictEqual(again.order._id, order._id, "同一件的未付款订单直接复用");
+    const { orders } = await w.call("getOrders");
+    assert.deepStrictEqual(orders.map((o) => o._id), [order._id]);
+    assert.ok(orders.every((o) => !("user" in o)));
+    as(w.sdk, "o-buyer2");
+    const other = await w.call("createOrder", { pieceId: "p-0007", addressId: (await w.call("saveAddress", { address: ADDR })).id });
+    assert.notStrictEqual(other.order._id, order._id, "另一个买家可以给同一件下单");
+    await failsWith(w.call("getOrder", { orderId: order._id }), "NOT_FOUND");
+    await failsWith(w.call("cancelOrder", { orderId: order._id }), "STATE");
+    assert.deepStrictEqual((await w.call("getOrders")).orders.map((o) => o._id), [other.order._id]);
+    as(w.sdk, "o-buyer");
+    const cancelled = await w.call("cancelOrder", { orderId: order._id });
+    assert.strictEqual(cancelled.order.state, "cancelled");
+    await failsWith(w.call("cancelOrder", { orderId: order._id }), "STATE");
+    const detail = await w.call("getOrder", { orderId: order._id });
+    assert.deepStrictEqual([detail.order.state, detail.logistics], ["cancelled", null]);
+  });
+
+  await test("超时：过期未付款的订单被关掉；发货满 10 天自动确认收货并入藏。买家和商家的订单列表都会处理", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order: expired } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    offset = 5 * 60 * 1000;
+    const { order: live } = await w.call("createOrder", { pieceId: "p-0008", addressId });
+    offset = 16 * 60 * 1000;
+    assert.strictEqual((await w.call("listOrders", {}, ADMIN)).orders.find((o) => o._id === expired._id).state, "cancelled", "商家打开订单列表时关掉过期订单");
+    assert.strictEqual(w.sdk.__.doc("orders", live._id).state, "unpaid");
+    payFor(w, live);
+    await w.get("payCallback", PAY).main(notice(live.no, live.amountFen));
+    await w.call("shipOrder", { orderId: live._id, carrier: "顺丰", trackingNo: "SF123" }, ADMIN);
+    offset += 11 * DAY;
+    assert.strictEqual((await w.call("listOrders", {}, ADMIN)).orders.find((o) => o._id === live._id).state, "done", "发货满 10 天，商家的订单列表把订单改成完成");
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0008").owner, "o-buyer", "订单完成后作品入藏");
+    assert.deepStrictEqual((await w.call("getGallery")).pieces.map((p) => p.no), ["0008"]);
+    offset = 0;
+  });
+
+  // ---------- 支付 ----------
+  await test("发起支付：商户号没填时直接说支付没开通，订单不动", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    await failsWith(w.call("payOrder", { orderId: order._id }), "PAY_OFF");
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).state, "unpaid");
+  });
+
+  await test("发起支付：向微信统一下单，订单和作品都先不动；关掉的、过期的、作品已售的订单会被拦下", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    as(w.sdk, "o-buyer2");
+    await failsWith(w.call("payOrder", { orderId: order._id }, PAY), "NOT_FOUND");
+    as(w.sdk, "o-buyer");
+    const { payment } = await w.call("payOrder", { orderId: order._id }, PAY);
+    assert.ok(payment && payment.package, "返回拉起微信支付要用的参数");
+    assert.deepStrictEqual(w.sdk.__.wepay.unified.map((u) => [u.outTradeNo, u.totalFee, u.subMchId, u.functionName, u.tradeType]), [[order.no, 16800, "1900000001", "payCallback", "JSAPI"]]);
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).state, "unpaid", "发起支付不改订单，付款成功以回调为准");
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, "");
+    await w.call("cancelOrder", { orderId: order._id });
+    await failsWith(w.call("payOrder", { orderId: order._id }, PAY), "CLOSED");
+    const late = (await w.call("createOrder", { pieceId: "p-0005", addressId })).order;
+    offset = 16 * 60 * 1000;
+    await failsWith(w.call("payOrder", { orderId: late._id }, PAY), "EXPIRED");
+    assert.strictEqual(w.sdk.__.doc("orders", late._id).state, "cancelled");
+    offset = 0;
+    const gone = (await w.call("createOrder", { pieceId: "p-0008", addressId })).order;
+    w.sdk.__.doc("pieces", "p-0008").owner = "o-someone";
+    await failsWith(w.call("payOrder", { orderId: gone._id }, PAY), "SOLD");
+    assert.strictEqual(w.sdk.__.doc("orders", gone._id).state, "cancelled");
+  });
+
+  await test("支付回调：通知里说付了、微信那边没付，订单不会变成已付款", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    const callback = w.get("payCallback", PAY);
+    // 驼峰和下划线两种写法都试，金额填得和订单一模一样
+    for (const event of [notice(order.no, order.amountFen), snakeNotice(order.no, order.amountFen)]) {
+      assert.strictEqual((await callback.main(event)).errcode, -1, "没有真的付款时回非 0");
+    }
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).state, "unpaid");
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, "");
+    assert.ok(logs.some((l) => l.includes("没有确认这笔付款")), "日志里记下原因：" + logs.join(" | "));
+    assert.deepStrictEqual(w.sdk.__.wepay.queries.map((q) => [q.outTradeNo, q.subMchId]), [[order.no, "1900000001"], [order.no, "1900000001"]], "拿订单号和自己的商户号去查单");
+  });
+
+  await test("支付回调：这个函数的商户号没填时，微信说付了也不入账", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    payFor(w, order);
+    assert.strictEqual((await w.get("payCallback").main(notice(order.no, order.amountFen))).errcode, -1);
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).state, "unpaid");
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, "");
+  });
+
+  await test("支付回调：微信确认已付款才入账，锁上作品；同一条通知重复来也不重复处理", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    payFor(w, order);
+    const callback = w.get("payCallback", PAY);
+    assert.strictEqual((await callback.main(notice(order.no, order.amountFen))).errcode, 0);
+    const paid = w.sdk.__.doc("orders", order._id);
+    assert.deepStrictEqual([paid.state, paid.transactionId, paid.refundDue], ["toShip", "420000REAL", undefined]);
+    assert.ok(paid.paidAt > 0);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, order._id, "作品锁到这笔订单上");
+    assert.strictEqual((await w.call("getPiece", { id: "p-0007" })).piece.status, "sold");
+    assert.deepStrictEqual((await w.call("getHome")).pieces.map((p) => p.no), ["0005", "0008"], "卖掉的不再出现在首页");
+    await failsWith(w.call("claimPiece", { no: "0007", code: "7707" }), "SOLD");
+    assert.strictEqual((await callback.main(notice(order.no, order.amountFen))).errcode, 0);
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).paidAt, paid.paidAt, "重复的通知不改动订单");
+    assert.strictEqual((await callback.main({ returnCode: "SUCCESS", resultCode: "FAIL" })).errcode, 0);
+    assert.strictEqual((await callback.main(notice("WX0", 1))).errcode, 0, "找不到订单号也不报错");
+    assert.deepStrictEqual(w.sdk.__.wepay.queries.length, 1, "已经处理过的订单不再去查单");
+  });
+
+  await test("支付回调：两个人付了同一件，只有一个成交，另一个关单等退款", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const a = (await w.call("createOrder", { pieceId: "p-0007", addressId })).order;
+    as(w.sdk, "o-buyer2");
+    const b = (await w.call("createOrder", { pieceId: "p-0007", addressId: (await w.call("saveAddress", { address: ADDR })).id })).order;
+    payFor(w, a);
+    payFor(w, b);
+    const callback = w.get("payCallback", PAY);
+    await Promise.all([callback.main(notice(a.no, a.amountFen)), callback.main(notice(b.no, b.amountFen))]);
+    const [ra, rb] = [a, b].map((o) => w.sdk.__.doc("orders", o._id));
+    assert.deepStrictEqual([ra.state, rb.state].sort(), ["closed", "toShip"]);
+    const winner = ra.state === "toShip" ? a : b;
+    const loser = ra.state === "toShip" ? b : a;
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, winner._id);
+    const lost = w.sdk.__.doc("orders", loser._id);
+    assert.deepStrictEqual([lost.refundDue, lost.closedAt > 0], [true, true]);
+    assert.strictEqual((await callback.main(notice(loser.no, loser.amountFen))).errcode, 0);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, winner._id, "没抢到的那一单再通知也抢不走作品");
+  });
+
+  await test("支付回调：上一次通知已经锁了作品、还没改订单就出错，重发的通知会把订单改成待发货", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    payFor(w, order);
+    w.sdk.__.doc("pieces", "p-0007").orderId = order._id;
+    assert.strictEqual((await w.get("payCallback", PAY).main(notice(order.no, order.amountFen))).errcode, 0);
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).state, "toShip");
+  });
+
+  await test("支付回调：作品已经被别人认领、或者卖给了别人，这笔关单等退款", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const callback = w.get("payCallback", PAY);
+    // 被认领：下单之后没付款，这件被线下买走并认领了
+    const claimed = (await w.call("createOrder", { pieceId: "p-0007", addressId })).order;
+    payFor(w, claimed);
+    as(w.sdk, "o-buyer2");
+    await w.call("claimPiece", { no: "0007", code: "7707" });
+    assert.strictEqual((await callback.main(notice(claimed.no, claimed.amountFen))).errcode, 0);
+    const one = w.sdk.__.doc("orders", claimed._id);
+    assert.deepStrictEqual([one.state, one.refundDue], ["closed", true]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").owner, "o-buyer2", "不动已经认领的主人");
+    // 卖给了别人：两个人先后付了同一件，后到的关单
+    const first = (await w.call("createOrder", { pieceId: "p-0008", addressId: (await w.call("saveAddress", { address: ADDR })).id })).order;
+    as(w.sdk, "o-buyer");
+    const second = (await w.call("createOrder", { pieceId: "p-0008", addressId })).order;
+    payFor(w, first);
+    payFor(w, second);
+    await callback.main(notice(first.no, first.amountFen));
+    await callback.main(notice(second.no, second.amountFen));
+    assert.strictEqual(w.sdk.__.doc("orders", first._id).state, "toShip");
+    assert.deepStrictEqual([w.sdk.__.doc("orders", second._id).state, w.sdk.__.doc("orders", second._id).refundDue], ["closed", true]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0008").orderId, first._id, "作品留在先成交的那一单上");
+  });
+
+  await test("支付回调：微信查到的金额和订单对不上，关单等退款；查不到金额不误判", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    payFor(w, order, 100);
+    const callback = w.get("payCallback", PAY);
+    assert.strictEqual((await callback.main(notice(order.no, order.amountFen))).errcode, 0);
+    assert.deepStrictEqual([w.sdk.__.doc("orders", order._id).state, w.sdk.__.doc("orders", order._id).refundDue], ["closed", true]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, "", "钱不对，不锁作品");
+    const next = (await w.call("createOrder", { pieceId: "p-0008", addressId })).order;
+    payFor(w, next);
+    w.sdk.__.wepay.amountField = "";
+    assert.strictEqual((await callback.main(notice(next.no, next.amountFen))).errcode, 0);
+    assert.strictEqual(w.sdk.__.doc("orders", next._id).state, "toShip", "查单确认已付款、只是没带金额：按已付款处理");
+  });
+
+  await test("支付回调：查单本身出错时不动订单，回非 0 让微信再通知", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    payFor(w, order);
+    w.sdk.__.wepay.down = true;
+    assert.strictEqual((await w.get("payCallback", PAY).main(notice(order.no, order.amountFen))).errcode, -1);
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).state, "unpaid");
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").orderId, "");
+    w.sdk.__.wepay.down = false;
+    assert.strictEqual((await w.get("payCallback", PAY).main(notice(order.no, order.amountFen))).errcode, 0);
+    assert.strictEqual(w.sdk.__.doc("orders", order._id).state, "toShip", "微信再通知一次就能入账");
+  });
+
+  await test("付款之后：商家发货，买家确认收货，作品入藏；已付款的订单不能再取消", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    payFor(w, order);
+    await w.get("payCallback", PAY).main(notice(order.no, order.amountFen));
+    await failsWith(w.call("cancelOrder", { orderId: order._id }), "STATE");
+    await failsWith(w.call("confirmReceipt", { orderId: order._id }), "STATE");
+    await failsWith(w.call("shipOrder", { orderId: order._id, carrier: "顺丰", trackingNo: "SF1" }), "NO_AUTH");
+    await failsWith(w.call("shipOrder", { orderId: order._id, carrier: "", trackingNo: "SF1" }, ADMIN), "INVALID");
+    const { order: shipped } = await w.call("shipOrder", { orderId: order._id, carrier: "顺丰", trackingNo: "SF1" }, ADMIN);
+    assert.deepStrictEqual([shipped.state, shipped.ship.carrier, shipped.ship.no, "user" in shipped], ["shipped", "顺丰", "SF1", false]);
+    const all = (await w.call("listOrders", {}, ADMIN)).orders;
+    assert.deepStrictEqual(all.map((o) => o.state), ["shipped"]);
+    assert.ok(all.every((o) => !("user" in o)), "商家的订单列表不带买家标识");
+    assert.strictEqual((await w.call("getPiece", { id: "p-0007" })).piece.status, "sold", "发货后还没入藏");
+    const { order: done } = await w.call("confirmReceipt", { orderId: order._id });
+    assert.deepStrictEqual([done.state, done.doneAt > 0], ["done", true]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").owner, "o-buyer");
+    assert.strictEqual((await w.call("getPiece", { id: "p-0007" })).piece.status, "claimed");
+    assert.deepStrictEqual((await w.call("getGallery")).pieces.map((p) => p.no), ["0007"]);
+    as(w.sdk, "o-buyer2");
+    assert.deepStrictEqual((await w.call("getGallery")).pieces, []);
+    await failsWith(w.call("confirmReceipt", { orderId: order._id }), "NOT_FOUND");
+    as(w.sdk, "o-buyer");
+    await failsWith(w.call("confirmReceipt", { orderId: order._id }), "STATE");
+  });
+
+  console.error = realError;
+  Date.now = realNow;
+  console.log(`\n${passed} 组通过`);
+})();

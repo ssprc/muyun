@@ -2,7 +2,7 @@ const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-const ADMIN_OPENIDS = ["在此填入主理人的openid"];
+const ADMIN_OPENIDS = ["o3I5dxvDAU1DpZzjRG5coczWWQOA"];
 
 // 发货 / 修改快递单号：仅主理人可调。待发货的订单发货后进入待收货。
 // TODO 接入「小程序发货信息管理服务」：发货后要把快递信息录入微信，否则订单款项不能结算

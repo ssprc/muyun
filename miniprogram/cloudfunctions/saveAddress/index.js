@@ -27,10 +27,10 @@ exports.main = async (event) => {
     if (!old || old.user !== OPENID) return fail("NOT_FOUND", "没有找到这个地址");
     await col.doc(id).update({ data: record });
   } else {
-    id = (await col.add({ data: Object.assign({ user: OPENID, createdAt: now }, record) }))._id;
     // 第一条地址自动成为默认
     const { total } = await col.where({ user: OPENID }).count();
-    if (total <= 1) record.isDefault = true;
+    if (total === 0) record.isDefault = true;
+    id = (await col.add({ data: Object.assign({ user: OPENID, createdAt: now }, record) }))._id;
   }
 
   if (record.isDefault) {

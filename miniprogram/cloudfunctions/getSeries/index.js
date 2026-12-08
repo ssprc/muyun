@@ -24,7 +24,7 @@ exports.main = async () => {
       pieceCount: mine.length,
       onSaleCount: prices.length,
       collectedCount: mine.filter((p) => statusOf(p) === "claimed").length,
-      priceText: prices.length ? (low === high ? `¥${yuan(low)}` : `¥${yuan(low)}–${yuan(high)}`) : "",
+      priceText: prices.length ? (low === high ? `¥${yuan(low)}` : `¥${yuan(low)}–¥${yuan(high)}`) : "",
     };
   });
   return { ok: true, series: list };

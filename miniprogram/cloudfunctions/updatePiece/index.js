@@ -2,7 +2,7 @@ const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-const ADMIN_OPENIDS = ["在此填入主理人的openid"];
+const ADMIN_OPENIDS = ["o3I5dxvDAU1DpZzjRG5coczWWQOA"];
 const TEXT_FIELDS = ["name", "seriesId", "material", "size", "weight", "craft", "highlight", "story"];
 const statusOf = (p) => (p.owner ? "claimed" : p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "pendingClaim");
 const fail = (code, msg) => ({ ok: false, code, msg });

@@ -6,13 +6,15 @@ const db = cloud.database();
 exports.main = async () => {
   const { OPENID } = cloud.getWXContext();
   const { data } = await db.collection("users").doc(OPENID).get().catch(() => ({ data: null }));
+  // 读回来的文档带着 _id（就是 openid），买家不需要看到它
+  const { _id, ...saved } = data || {};
   const user = {
     nickName: "",
     avatarUrl: "",
     phone: "",
     phoneBoundAt: 0,
     createdAt: Date.now(),
-    ...(data || {}),
+    ...saved,
   };
   return { ok: true, user };
 };

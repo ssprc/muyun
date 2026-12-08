@@ -3,7 +3,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
-const ADMIN_OPENIDS = ["在此填入主理人的openid"];
+const ADMIN_OPENIDS = ["o3I5dxvDAU1DpZzjRG5coczWWQOA"];
 const today = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, ".");
 const fail = (code, msg) => ({ ok: false, code, msg });
 const code4 = () => String(Math.floor(1000 + Math.random() * 9000));

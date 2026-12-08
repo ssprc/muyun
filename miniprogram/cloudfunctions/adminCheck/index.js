@@ -2,7 +2,7 @@ const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 // 主理人微信 openid 白名单：在云函数日志或 adminCheck 返回中可查看自己的 openid
-const ADMIN_OPENIDS = ["在此填入主理人的openid"];
+const ADMIN_OPENIDS = ["o3I5dxvDAU1DpZzjRG5coczWWQOA"];
 
 exports.main = async () => {
   const { OPENID } = cloud.getWXContext();
