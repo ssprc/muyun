@@ -8,6 +8,10 @@ const MP = path.join(__dirname, "..", "miniprogram");
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 这个测试测的是本地演示。仓库切到云端模式（USE_MOCK = false）之后，这里先让配置回到演示模式：
+// 页面和 utils/api.js 是在加载时读这个值的，所以要赶在它们加载之前改
+require(path.join(MP, "utils", "config.js")).USE_MOCK = true;
+
 // ---------- 内存版 wx ----------
 const store = {};
 const calls = [];
@@ -561,6 +565,25 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.ok(!modal.content.includes("13800002061"), "退款不需要收货信息");
     p.goPieces();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/pieces/pieces");
+  });
+
+  await test("订单：自己取消的和超时关闭的，页头的说法不一样", async () => {
+    // 演示数据里有一单是超时关闭的
+    const timedOut = load("pages/order/order.js");
+    timedOut.onLoad({ id: "local-o2" });
+    timedOut.onShow();
+    await until(() => timedOut.data.order);
+    assert.strictEqual(timedOut.data.head.title, "订单已关闭");
+    assert.ok(timedOut.data.head.text.includes("超时未付款"), timedOut.data.head.text);
+    // 自己取消的：还没到期就关了
+    const onSale = state().pieces.find((x) => !x.owner && !x.orderId && x.onSale && x.priceFen > 0);
+    const { order } = await api.call("createOrder", { pieceId: onSale._id, addressId: state().addresses[0]._id });
+    await api.call("cancelOrder", { orderId: order._id });
+    const mine = load("pages/order/order.js");
+    mine.onLoad({ id: order._id });
+    mine.onShow();
+    await until(() => mine.data.order);
+    assert.deepStrictEqual(mine.data.head, { title: "订单已取消", text: "你取消了这笔订单，作品已回到展厅。" });
   });
 
   await test("首页长按招牌可以重置演示数据", async () => {

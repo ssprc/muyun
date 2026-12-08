@@ -17,6 +17,11 @@ const HEAD = {
 };
 // 没列到的状态（以后新增、或者数据还没更新完）：给一句话，不让整页报错
 const HEAD_FALLBACK = ["订单处理中", "订单状态还在更新，请稍后再看。"];
+// 买家自己取消的和超时关闭的都是 cancelled：在到期之前关掉的，是自己取消的
+const headOf = (order) =>
+  order.state === "cancelled" && order.closedAt && order.expireAt && order.closedAt < order.expireAt
+    ? ["订单已取消", "你取消了这笔订单，作品已回到展厅。"]
+    : HEAD[order.state] || HEAD_FALLBACK;
 const PAY_TEXT = { unpaid: "未支付", cancelled: "未支付", closed: "已支付，待退款" };
 
 createPage({
@@ -46,7 +51,7 @@ createPage({
   async load() {
     try {
       const { order, logistics } = await call("getOrder", { orderId: this.id });
-      const [title, text] = HEAD[order.state] || HEAD_FALLBACK;
+      const [title, text] = headOf(order);
       const patch = {
         order,
         missing: "",

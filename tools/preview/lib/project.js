@@ -339,14 +339,21 @@ function staticRefs(project) {
   return found;
 }
 
+// 预览器不实现云开发，永远跑本地演示。仓库切到云端模式（USE_MOCK = false）之后，这里把配置按演示模式打包
+const CONFIG_MODULE = "utils/config.js";
+
 function buildBundle(project) {
+  const modules = { ...project.modules };
+  if (modules[CONFIG_MODULE]) {
+    modules[CONFIG_MODULE] += "\nmodule.exports.USE_MOCK = true; // 预览器没有云开发，固定用本地演示\n";
+  }
   const bundle = {
     generatedAt: new Date().toISOString(),
     appJson: project.appJson,
     pages: {},
     components: {},
     customTabBar: null,
-    modules: project.modules,
+    modules,
     images: project.images,
     aliases: [...allAliases(project)],
     buildErrors: project.errors.map((e) => `${e.file}:${e.line}:${e.column}: ${e.message}`),
