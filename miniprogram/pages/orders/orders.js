@@ -11,7 +11,8 @@ const TABS = [
   { key: "shipped", label: "待收货" },
   { key: "done", label: "已完成" },
 ];
-const STATE_TEXT = { unpaid: "等待付款", toShip: "等待发货", shipped: "待收货", done: "已完成", cancelled: "已关闭" };
+// closed：钱收了但作品没锁上，订单关掉等商家退款
+const STATE_TEXT = { unpaid: "等待付款", toShip: "等待发货", shipped: "待收货", done: "已完成", cancelled: "已关闭", closed: "已关闭，待退款" };
 
 createPage({
   data: { tabs: TABS, filter: "", orders: [], counts: {}, loaded: false },

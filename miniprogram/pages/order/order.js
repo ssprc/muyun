@@ -12,8 +12,12 @@ const HEAD = {
   shipped: ["已发货", "签收后请确认收货，作品会随之入藏。"],
   done: ["已入藏", "已确认收货，作品在你的展馆里。"],
   cancelled: ["订单已关闭", "超时未付款，作品已回到展厅。"],
+  // 付款成功的那一刻作品被别人占了：钱已经收了，等商家原路退回
+  closed: ["订单已关闭", "付款时这件作品刚刚售出。"],
 };
-const PAY_TEXT = { unpaid: "未支付", cancelled: "未支付" };
+// 没列到的状态（以后新增、或者数据还没更新完）：给一句话，不让整页报错
+const HEAD_FALLBACK = ["订单处理中", "订单状态还在更新，请稍后再看。"];
+const PAY_TEXT = { unpaid: "未支付", cancelled: "未支付", closed: "已支付，待退款" };
 
 createPage({
   data: {
@@ -42,10 +46,11 @@ createPage({
   async load() {
     try {
       const { order, logistics } = await call("getOrder", { orderId: this.id });
+      const [title, text] = HEAD[order.state] || HEAD_FALLBACK;
       const patch = {
         order,
         missing: "",
-        head: { title: HEAD[order.state][0], text: HEAD[order.state][1] },
+        head: { title, text },
         amountText: fmt.yuan(order.amountFen),
         placedText: fmt.dateTime(order.placedAt),
         payText: PAY_TEXT[order.state] || "微信支付",
@@ -83,9 +88,10 @@ createPage({
     if (this.data.paying) return;
     this.setData({ paying: true });
     try {
-      await payOrder(this.id);
+      const order = await payOrder(this.id);
       this.setData({ paying: false, sheetVisible: false, leaving: false });
-      toast("支付成功");
+      // 钱付了但作品没锁上：订单已经被关掉，如实告诉买家，不说"支付成功"
+      toast(order && order.state === "closed" ? "这件作品刚刚售出，款项会退回" : "支付成功");
       this.load();
     } catch (e) {
       this.setData({ paying: false, sheetVisible: false, leaving: false });

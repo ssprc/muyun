@@ -25,18 +25,24 @@
             </view>
             <view class="wx-row-a">
               <view class="wx-small wx-num">¥{{item.amountText}}</view>
-              <button class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" catchtap="openShip" data-id="{{item._id}}">
-                {{item.state === 'toShip' ? '发货' : item.state === 'shipped' ? '填单号' : '查看'}}
+              <button wx:if="{{item.state === 'toShip' || item.state === 'shipped'}}" class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" catchtap="openShip" data-id="{{item._id}}">
+                {{item.state === 'toShip' ? '发货' : '填单号'}}
               </button>
+              <button wx:else class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" catchtap="view" data-id="{{item._id}}">查看</button>
             </view>
           </view>
+        </view>
+
+        <view wx:if="{{filter === 'refund'}}" class="wx-note">
+          <wicon name="alert" size="20" class="wx-note-ic" />
+          <view class="wx-small">这些订单钱已经收了，作品却没锁上。退款接口还没接，请在微信支付商户平台按订单号退款。</view>
         </view>
       </block>
 
       <view wx:else class="wx-empty">
         <wicon name="truck" size="56" class="wx-empty-ic" />
-        <view class="wx-h2">这里暂时没有订单</view>
-        <view class="wx-p">有新的订单会出现在这里。</view>
+        <view class="wx-h2">{{filter === 'refund' ? '没有待退款的订单' : '这里暂时没有订单'}}</view>
+        <view wx:if="{{filter !== 'refund'}}" class="wx-p">有新的订单会出现在这里。</view>
       </view>
 
       <view class="wx-menu">

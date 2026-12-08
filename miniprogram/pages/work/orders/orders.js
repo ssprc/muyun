@@ -8,7 +8,11 @@ const TABS = [
   { key: "toShip", label: "待发货" },
   { key: "shipped", label: "待收货" },
   { key: "done", label: "已完成" },
+  // 钱收了但作品没锁上（payCallback 关的单，refundDue 为真），要人工退款
+  { key: "refund", label: "待退款" },
 ];
+// "待退款"不是一个订单状态，是 closed 加上 refundDue
+const inTab = (o, key) => (key === "refund" ? !!o.refundDue : o.state === key);
 
 createPage({
   data: {
@@ -42,8 +46,8 @@ createPage({
     const all = this.all || [];
     this.setData({
       filter,
-      tabs: TABS.map((t) => Object.assign({}, t, { count: all.filter((o) => o.state === t.key).length })),
-      list: all.filter((o) => o.state === filter),
+      tabs: TABS.map((t) => Object.assign({}, t, { count: all.filter((o) => inTab(o, t.key)).length })),
+      list: all.filter((o) => inTab(o, filter)),
     });
   },
 
@@ -93,13 +97,19 @@ createPage({
     }
   },
 
-  // 已完成的订单：看一眼收货信息
+  // 已完成的订单看收货信息；待退款的看该退哪一单
   view(e) {
     const o = (this.all || []).find((x) => x._id === e.currentTarget.dataset.id);
     if (!o) return;
+    const lines = [`${o.piece.name}　¥${o.amountText}`, `${o.placedText} 下单`];
+    if (o.refundDue) {
+      lines.push("付款时这件作品已经售出。请在微信支付商户平台按订单号退款。");
+    } else {
+      lines.push(`${o.address.name}，${o.address.phone}`, `${o.address.region} ${o.address.detail}`);
+    }
     wx.showModal({
       title: `订单 ${o.no}`,
-      content: `${o.piece.name}　¥${o.amountText}\n${o.placedText} 下单\n${o.address.name}，${o.address.phone}\n${o.address.region} ${o.address.detail}`,
+      content: lines.join("\n"),
       showCancel: false,
     });
   },

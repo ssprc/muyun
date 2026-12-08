@@ -245,10 +245,11 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     p.onShow();
     await until(() => p.data.loaded);
     assert.strictEqual(p.data.filter, "unpaid");
-    assert.deepStrictEqual(p.data.tabs.map((t) => t.label + t.count), ["全部2", "待付款1", "待发货0", "待收货0", "已完成0"]);
+    assert.deepStrictEqual(p.data.tabs.map((t) => t.label + t.count), ["全部3", "待付款1", "待发货0", "待收货0", "已完成0"]);
     assert.deepStrictEqual(p.data.orders.map((o) => o.state), ["unpaid"]);
     p.setFilter(ev({ key: "" }));
-    assert.strictEqual(p.data.orders.length, 2);
+    assert.strictEqual(p.data.orders.length, 3);
+    assert.strictEqual(p.data.orders.find((o) => o.state === "closed").stateText, "已关闭，待退款");
     p.setFilter(ev({ key: "done" }));
     assert.strictEqual(p.data.orders.length, 0);
     const unpaid = state().orders.find((o) => o.state === "unpaid");
@@ -425,6 +426,26 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(c.data.piece.seriesName, "龟背竹杯垫");
   });
 
+  await test("订单：付款时作品已售出的那一单，买家看到的是待退款", async () => {
+    const p = load("pages/order/order.js");
+    p.onLoad({ id: "local-o3" });
+    p.onShow();
+    await until(() => p.data.order);
+    assert.deepStrictEqual(p.data.head, { title: "订单已关闭", text: "付款时这件作品刚刚售出。" });
+    assert.strictEqual(p.data.payText, "已支付，待退款");
+    assert.strictEqual(p.data.order.refundDue, true);
+
+    // 以后新增了状态却没配文案：给一句提示，不让整页报错
+    const raw = state().orders.find((o) => o._id === "local-o3");
+    raw.state = "brandNew";
+    await p.load();
+    assert.strictEqual(p.data.head.title, "订单处理中");
+    assert.strictEqual(p.data.missing, "");
+    raw.state = "closed";
+    await p.load();
+    assert.strictEqual(p.data.head.title, "订单已关闭");
+  });
+
   await test("我的展馆：三件已入藏", async () => {
     const p = load("pages/pavilion/pavilion.js");
     p.onShow();
@@ -472,6 +493,8 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     const row = p.data.list.find((x) => x.no === "0008");
     assert.strictEqual(row.seriesName, "龟背竹杯垫");
     assert.strictEqual(row.statusText, "在售");
+    assert.strictEqual(row.priceText, "¥148");
+    assert.strictEqual(p.data.list.find((x) => x.no === "0007").priceText, "", "已入藏的不写「线下售出」");
     p.edit(ev({ id: "local-0001" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
   });
@@ -522,13 +545,20 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     await api.call("payOrder", { orderId: state().orders.find((o) => o.piece.no === "0009")._id });
     const p = load("pages/work/orders/orders.js");
     p.onShow();
-    await until(() => p.data.tabs.length === 3 && p.data.list.length > 0);
-    assert.deepStrictEqual(p.data.tabs.map((t) => t.count), [2, 0, 1]);
+    await until(() => p.data.tabs.length === 4 && p.data.list.length > 0);
+    assert.deepStrictEqual(p.data.tabs.map((t) => t.count), [2, 0, 1, 1]);
     p.openShip(ev({ id: p.data.list[0]._id }));
     assert.strictEqual(p.data.form.carrier, "顺丰速运");
     p.onField(ev({ key: "trackingNo" }, { value: "SF 9" }));
     await p.saveShip();
     assert.strictEqual(lastCall("showToast").arg.title, "已发货");
+    // 待退款页签：列出的是那笔已收款、作品没锁上的订单，点开告诉商家去哪退
+    p.setFilter(ev({ key: "refund" }));
+    assert.deepStrictEqual(p.data.list.map((o) => o._id), ["local-o3"]);
+    p.view(ev({ id: "local-o3" }));
+    const modal = lastCall("showModal").arg;
+    assert.ok(modal.content.includes("商户平台"), modal.content);
+    assert.ok(!modal.content.includes("13800002061"), "退款不需要收货信息");
     p.goPieces();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/pieces/pieces");
   });

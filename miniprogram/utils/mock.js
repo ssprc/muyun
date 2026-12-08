@@ -37,6 +37,14 @@ function seedOrders(now) {
       amountFen: 14800, freightFen: 0, addressId: "a1", address, state: "cancelled", user: LOCAL_USER,
       placedAt: now - 26 * 3600 * 1000, expireAt: 0, paidAt: 0, shippedAt: 0, doneAt: 0, closedAt: now - 26 * 3600 * 1000 + PAY_LIMIT, ship: null,
     },
+    {
+      // 付款成功的那一刻，No. 0003 在线下卖掉了：钱已经收了，作品没锁上，等商家退款。
+      // 云端的 payCallback 遇到这种情况会把订单关掉并标记 refundDue，这里演示同一个结果。
+      _id: "local-o3", no: orderNo(now - 5 * 3600 * 1000, 14), pieceId: "local-0003",
+      piece: { no: "0003", name: "镇纸 · 听山", image: "/images/paperweight.jpg", priceFen: 8800 },
+      amountFen: 8800, freightFen: 0, addressId: "a1", address, state: "closed", refundDue: true, user: LOCAL_USER,
+      placedAt: now - 5 * 3600 * 1000, expireAt: now - 5 * 3600 * 1000 + PAY_LIMIT, paidAt: 0, shippedAt: 0, doneAt: 0, closedAt: now - 5 * 3600 * 1000 + 40000, ship: null,
+    },
   ];
 }
 

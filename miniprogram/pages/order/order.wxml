@@ -51,6 +51,11 @@
           </view>
         </view>
 
+        <view wx:if="{{order.refundDue}}" class="wx-note">
+          <wicon name="alert" size="20" class="wx-note-ic" />
+          <view class="wx-small">这笔订单的款项会由商家原路退回。几天内没收到，请联系客服。</view>
+        </view>
+
         <view wx:if="{{order.state === 'toShip' || order.state === 'shipped'}}" class="wx-note">
           <wicon name="seal" size="20" class="wx-note-ic" />
           <view class="wx-small">确认收货后，作品自动入藏，不需要再输入认领码。</view>

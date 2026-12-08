@@ -11,6 +11,8 @@ const TABS = [
   { key: "claimed", label: "已入藏" },
 ];
 const STATE_TEXT = { sale: "在售", pendingClaim: "线下已售，待认领", claimed: "已入藏", sold: "已售出，待发货" };
+// 右边第二行：在售的写价格，其余写去向。已入藏的不写，状态那一行已经有了
+const SOLD_TEXT = { pendingClaim: "线下售出", sold: "已售出" };
 
 createPage({
   data: { tabs: TABS, filter: "all", list: [], loaded: false },
@@ -25,7 +27,7 @@ createPage({
       this.all = pieces.map((p) =>
         Object.assign({}, p, {
           statusText: STATE_TEXT[p.status] || p.status,
-          priceText: p.status === "sale" ? `¥${fmt.yuan(p.priceFen)}` : "线下售出",
+          priceText: p.status === "sale" ? `¥${fmt.yuan(p.priceFen)}` : SOLD_TEXT[p.status] || "",
         })
       );
       this.applyFilter(this.data.filter);

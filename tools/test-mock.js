@@ -160,6 +160,22 @@ const failsWith = (promise, code) =>
     store[mock.KEY].pieces.find((p) => p.no === "0008").orderId = "";
   });
 
+  await test("付款后作品被占的订单：买家和商家都看得到它在等退款", async () => {
+    const { orders } = await call("getOrders");
+    const o = orders.find((x) => x.state === "closed");
+    assert.ok(o, "演示数据里有一笔已收款、等退款的订单");
+    assert.strictEqual(o.refundDue, true);
+    assert.strictEqual(o.amountFen, 8800);
+    assert.ok(!("user" in o), "买家接口不暴露买家标识");
+    const mine = await call("getOrder", { orderId: o._id });
+    assert.deepStrictEqual([mine.order.state, mine.order.refundDue], ["closed", true]);
+    // 已经关掉的单不能再付，也不能再取消
+    await failsWith(call("payOrder", { orderId: o._id }), "STATE");
+    await failsWith(call("cancelOrder", { orderId: o._id }), "STATE");
+    const { orders: all } = await call("listOrders");
+    assert.strictEqual(all.filter((x) => x.refundDue).length, 1, "商家列表里能按 refundDue 认出它");
+  });
+
   await test("发货满 10 天自动确认收货", async () => {
     const { order: o } = await call("createOrder", { pieceId: "local-0008", addressId: "a1" });
     await call("payOrder", { orderId: o._id });
