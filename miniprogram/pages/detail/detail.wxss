@@ -4,11 +4,12 @@
 .wx-hero-full image { position: absolute; left: 0; bottom: 0; width: 100%; height: 115%; }
 
 .wx-thumbs { display: flex; gap: 12px; padding: 16px 20px 0; }
-.wx-thumb { width: 56px; height: 56px; overflow: hidden; border: 1px solid var(--line); background: var(--vitrine); }
+/* 选中的缩略图：外面的环从 0.5px 变成 1px。环用阴影画，不占位置，缩略图不会跳 */
+.wx-thumb { width: 56px; height: 56px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--line); background: var(--vitrine); }
 .wx-thumb image { display: block; width: 100%; height: 100%; }
-.wx-thumb.is-on { border: 2px solid var(--ink); }
+.wx-thumb.is-on { box-shadow: 0 0 0 1px var(--ink); }
 
 .wx-series-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; margin-top: 4px; margin-left: -4px; padding: 0 4px; font-size: 14px; font-weight: 500; color: var(--accent); }
 
 /* 收藏后的心形 */
-.wx-iconbtn.is-fav { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.wx-iconbtn.is-fav { box-shadow: 0 0 0 0.5px var(--accent); background: var(--accent); color: var(--on-accent); }

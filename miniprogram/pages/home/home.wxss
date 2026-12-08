@@ -1,18 +1,34 @@
 /* 首页 */
 .wx-mast { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 20px 0; }
+/* 印章：32 的红方块，里面再描一圈细线 */
 .wx-seal {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 2px;
   background: var(--accent);
   color: var(--on-accent);
   font-family: var(--font-display);
   font-size: 12px;
   line-height: 1;
+  letter-spacing: .04em;
+  text-indent: .04em;
+}
+.wx-seal::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  left: 2px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  opacity: .4;
+  pointer-events: none;
 }
 .wx-wordmark { font-family: var(--font-display); font-size: 24px; line-height: 1; letter-spacing: .24em; }
 
@@ -35,9 +51,9 @@
   height: 56%;
   background: linear-gradient(to top, rgba(13, 11, 9, .78), rgba(13, 11, 9, 0));
 }
-.wx-slide-l { position: absolute; z-index: 2; left: 16px; right: 72px; bottom: 14px; color: var(--on-vitrine); }
+.wx-slide-l { position: absolute; z-index: 2; left: 16px; right: 72px; bottom: 16px; color: var(--on-vitrine); }
 .wx-slide-l .wx-h2 { font-size: 20px; }
-.wx-slide-l .wx-small { margin-top: 2px; color: var(--on-vitrine); opacity: .86; }
+.wx-slide-l .wx-small { margin-top: 4px; color: var(--on-vitrine); opacity: .86; }
 .wx-dots { display: flex; justify-content: center; gap: 6px; margin-top: 12px; }
 .wx-dot { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
 .wx-dot::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--line-strong); opacity: .6; transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease); }

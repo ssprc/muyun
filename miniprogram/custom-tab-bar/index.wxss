@@ -10,7 +10,7 @@
   z-index: 100;
   display: flex;
   padding: 8px 0 20px;
-  border-top: 1px solid var(--line);
+  box-shadow: inset 0 0.5px 0 var(--line);
   background: var(--veil);
   color: var(--muted);
   font-family: var(--font-body);
@@ -24,5 +24,6 @@
   gap: 4px;
   min-height: 56px;
 }
-.wx-tab-text { font-size: 12px; line-height: 1; letter-spacing: .04em; }
+/* 字距拉开，字头补同样的缩进，字才是居中的 */
+.wx-tab-text { font-size: 12px; line-height: 1; letter-spacing: .08em; text-indent: .08em; }
 .wx-tab.is-on { color: var(--ink); font-weight: 500; }

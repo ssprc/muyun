@@ -1,7 +1,9 @@
 /* 物相 · 浅色美术馆 / 暗厅
    原始色板挂在 page 上：--l-* 浅色美术馆，--d-* 暗厅。
    语义令牌（--wall、--ink…）在 theme.wxss 里按主题映射。
-   间距只用 4、8、12、16、20、24、32、40、48；字号只用 12、14、16、20、24、30。 */
+   间距只用 4、8、12、16、20、24、32、40、48；字号只用 12、14、16、20、24、30。
+   分隔线和描边一律 0.5px。安卓的内核会把不足 1px 的边框画成 1px，所以线不用 border 画，用 box-shadow 画：
+   单向的分隔线用内阴影，一圈的框用外扩 0.5px 的阴影。分层靠底色，不靠描边。 */
 @import "theme.wxss";
 
 page {
@@ -113,7 +115,7 @@ view, text, image, input, textarea, button, picker {
 .wx-p { font-size: 16px; line-height: 1.6; color: var(--ink-2); }
 .wx-small { font-size: 14px; line-height: 1.5; letter-spacing: .01em; color: var(--ink-2); }
 .wx-caption { font-size: 12px; line-height: 1.5; letter-spacing: .01em; color: var(--muted); }
-.wx-label { font-size: 12px; line-height: 1.5; letter-spacing: .08em; color: var(--muted); }
+.wx-label { font-size: 12px; line-height: 1.5; letter-spacing: .12em; color: var(--muted); }
 .wx-price { font-size: 20px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .wx-price-lg { font-size: 24px; }
 .wx-num { font-variant-numeric: tabular-nums; }
@@ -139,7 +141,7 @@ view, text, image, input, textarea, button, picker {
   gap: 12px;
   padding: 12px 20px var(--foot-pad, 32px);
   background: var(--wall);
-  border-top: 1px solid var(--line);
+  box-shadow: inset 0 0.5px 0 var(--line);
 }
 .wx-foot-sum { display: flex; flex-direction: column; margin-right: 4px; line-height: 1.3; }
 .wx-foot-sum .wx-price { font-size: 24px; }
@@ -161,7 +163,7 @@ view, text, image, input, textarea, button, picker {
   right: 0;
   bottom: 0;
   left: 0;
-  border: 1px solid var(--line);
+  box-shadow: inset 0 0 0 0.5px var(--line);
   pointer-events: none;
 }
 .wx-img image { display: block; width: 100%; height: 100%; }
@@ -176,19 +178,21 @@ view, text, image, input, textarea, button, picker {
   min-height: 48px;
   margin: 0;
   padding: 0 24px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--r-1);
   font-family: var(--font-body);
   font-size: 16px;
   font-weight: 500;
-  letter-spacing: .02em;
+  /* 字距拉开以后，最后一个字后面会多出一段；字头补上同样的缩进，字在按钮里才是居中的 */
+  letter-spacing: .2em;
+  text-indent: .2em;
   line-height: 1.2;
   white-space: nowrap;
   transition: opacity var(--t-fast) var(--ease), background-color var(--t-base) var(--ease);
 }
 .wx-btn::after { border: 0; }
-.wx-btn-primary { background: var(--btn); color: var(--on-btn); border-color: var(--btn); }
-.wx-btn-quiet { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.wx-btn-primary { background: var(--btn); color: var(--on-btn); }
+.wx-btn-quiet { background: transparent; color: var(--ink); box-shadow: 0 0 0 0.5px var(--line-strong); }
 /* 禁用时要盖过小程序自带的 button[disabled] 灰底 */
 .wx-btn.is-disabled { opacity: .4; }
 .wx-btn-primary.is-disabled { background: var(--btn); color: var(--on-btn); }
@@ -223,9 +227,10 @@ view, text, image, input, textarea, button, picker {
   height: 48px;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: var(--r-round);
   background: transparent;
+  box-shadow: 0 0 0 0.5px var(--line-strong);
   color: var(--ink);
   line-height: 1;
 }
@@ -263,42 +268,47 @@ view, text, image, input, textarea, button, picker {
   display: block;
   margin-top: 4px;
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--ink);
 }
 .wx-card-l .wx-price { display: block; margin-top: 4px; font-family: var(--font-body); font-size: 14px; color: var(--ink-2); }
 .wx-card-l .wx-caption { display: block; margin-top: 4px; }
-.wx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 16px; padding: 0 20px; }
+.wx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 16px; padding: 0 20px; }
 /* 卡片组件的宿主节点：撑满网格格子 */
 .wx-card-host { display: block; min-width: 0; }
 
 /* ---------- 列表行 ---------- */
-.wx-row { display: flex; align-items: center; gap: 16px; margin: 0 20px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.wx-row { display: flex; align-items: center; gap: 16px; margin: 0 20px; padding: 16px 0; box-shadow: inset 0 -0.5px 0 var(--line); }
 .wx-row .wx-img { flex: none; width: 72px; height: 72px; }
 .wx-row-l { flex: 1; min-width: 0; display: block; }
-.wx-row-l .wx-small, .wx-row-l .wx-caption { display: block; margin-top: 4px; }
+/* 列表里的作品名：宋体 16，和卡片里的作品名同一个层级 */
+.wx-row-l .wx-small { display: block; margin-top: 4px; font-family: var(--font-display); font-size: 16px; line-height: 1.5; color: var(--ink); }
+.wx-row-l .wx-caption { display: block; margin-top: 4px; }
 .wx-row-a { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .wx-row .wx-price { font-size: 16px; color: var(--ink-2); }
 .wx-row.is-total .wx-price { color: var(--accent); }
 
 /* ---------- 展签、规格、说明 ---------- */
-.wx-plate { margin: 24px 20px 0; padding: 20px; background: var(--paper); border: 1px solid var(--line); }
+/* 展签：通栏的纸色带。不描边，靠底色和展墙分层；里面的字和页面边距对齐 */
+.wx-plate { margin: 24px 0 0; padding: 24px 20px; background: var(--paper); }
 .wx-plate .wx-h1 { margin-top: 8px; }
 .wx-plate .wx-state, .wx-plate .wx-lead { margin-top: 8px; }
 .wx-plate .wx-state { margin-top: 12px; }
 .wx-plate .wx-price { display: block; margin-top: 16px; }
 .wx-spec {
   display: grid;
+  align-items: baseline;
   grid-template-columns: 56px 1fr;
-  gap: 12px;
-  margin-top: 20px;
+  gap: 12px 16px;
+  margin-top: 24px;
   padding-top: 20px;
-  border-top: 1px solid var(--line);
+  box-shadow: inset 0 0.5px 0 var(--line);
   font-size: 14px;
   line-height: 1.5;
 }
-.wx-dt { color: var(--muted); letter-spacing: .08em; }
+/* 规格名是标签：小一号、拉开字距，和右边的值按基线对齐 */
+.wx-dt { font-size: 12px; letter-spacing: .12em; color: var(--muted); }
 .wx-dd { color: var(--ink); word-break: break-all; }
 .wx-story { margin: 32px 20px 0; }
 .wx-story .wx-p { margin-top: 12px; }
@@ -308,32 +318,35 @@ view, text, image, input, textarea, button, picker {
   gap: 12px;
   margin: 32px 20px 0;
   padding-top: 20px;
-  border-top: 1px solid var(--line);
+  box-shadow: inset 0 0.5px 0 var(--line);
 }
 .wx-note .wx-note-ic { flex: none; margin-top: 4px; color: var(--muted); }
 .wx-note .wx-small { flex: 1; }
 
 /* ---------- 表单 ---------- */
 .wx-field { margin-top: 24px; }
-.wx-flabel { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 500; line-height: 1.5; color: var(--ink); }
+/* 字段的标签是标签：12 号、辅助色，值才是主角 */
+.wx-flabel { display: block; margin-bottom: 8px; font-size: 12px; line-height: 1.5; letter-spacing: .08em; color: var(--muted); }
+/* 输入框不画盒子：一行字，下面一条线 */
 .wx-input {
   display: block;
   width: 100%;
   height: 48px;
   min-height: 48px;
   margin: 0;
-  padding: 0 12px;
+  padding: 0;
   font-size: 16px;
   color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-1);
-  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 -0.5px 0 var(--line-strong);
+  transition: box-shadow var(--t-fast) var(--ease);
 }
-/* 获得焦点：底色和描边一起变 */
-.wx-input.is-focus { background: var(--wall); border-color: var(--ink); }
-.wx-input.is-invalid { border-color: var(--danger); }
-.wx-input.wx-area { height: auto; min-height: 120px; padding: 12px; line-height: 1.5; }
+/* 获得焦点：底线变成主文字色，加粗到 1px（不挪动文字） */
+.wx-input.is-focus { box-shadow: inset 0 -1px 0 var(--ink); }
+.wx-input.is-invalid { box-shadow: inset 0 -0.5px 0 var(--danger); }
+.wx-input.wx-area { height: auto; min-height: 120px; padding: 12px 0; line-height: 1.5; }
 .wx-ph { color: var(--muted); }
 .wx-picker { display: flex; align-items: center; }
 .wx-picker.is-ph { color: var(--muted); }
@@ -348,12 +361,14 @@ view, text, image, input, textarea, button, picker {
   color: var(--danger);
   animation: wx-enter var(--t-enter) var(--ease) both;
 }
-.wx-error-top { margin-top: 24px; padding: 12px 16px; background: var(--paper); border: 1px solid var(--danger); }
-/* 右边放两个文字按钮（修改、切换），右边留 104 才不会压到地址文字 */
-.wx-addr { position: relative; padding-right: 104px; }
+.wx-error-top { margin-top: 24px; padding: 12px 16px; background: var(--paper); box-shadow: 0 0 0 0.5px var(--danger); }
+/* 右边放两个 44 宽的文字按钮（修改、切换），右边留 120 才不会压到地址文字 */
+.wx-addr { position: relative; padding-right: 120px; }
 .wx-addr .wx-p { margin-top: 8px; }
-.wx-addr-form { padding: 0 20px 20px; background: var(--paper); border: 1px solid var(--line); border-top: 0; animation: wx-enter var(--t-enter) var(--ease) both; }
-.wx-addr-form .wx-field-first { margin-top: 20px; }
+/* 在页面上直接填的地址表单：接在展签的位置，也是一条通栏的纸色带 */
+.wx-addr-form { margin: 0; padding: 24px 20px; background: var(--paper); animation: wx-enter var(--t-enter) var(--ease) both; }
+.wx-form-section .wx-addr-form { margin: 0 -20px; }
+.wx-addr-form .wx-field-first { margin-top: 0; }
 .wx-addr-actions { display: flex; align-items: center; gap: 12px; margin-top: 32px; }
 
 /* ---------- 弹层 ---------- */
@@ -381,7 +396,7 @@ view, text, image, input, textarea, button, picker {
   position: relative;
   padding: 12px 20px var(--foot-pad, 32px);
   background: var(--wall);
-  border-top: 1px solid var(--line);
+  box-shadow: inset 0 0.5px 0 var(--line);
   animation: wx-sheet-in var(--t-enter) var(--ease) both;
 }
 .wx-sheet-layer.is-leaving .wx-sheet { animation: wx-sheet-out var(--t-enter) var(--ease) both; }
@@ -393,7 +408,7 @@ view, text, image, input, textarea, button, picker {
 .wx-center { margin-top: 12px; text-align: center; }
 
 /* ---------- 菜单与统计 ---------- */
-.wx-menu { margin-top: 24px; border-top: 1px solid var(--line); }
+.wx-menu { margin-top: 24px; box-shadow: inset 0 0.5px 0 var(--line); }
 .wx-menu-row {
   display: flex;
   align-items: center;
@@ -402,7 +417,7 @@ view, text, image, input, textarea, button, picker {
   min-height: 56px;
   margin: 0;
   padding: 0 20px;
-  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -0.5px 0 var(--line);
   background: transparent;
   font-size: 16px;
   line-height: 1.5;
@@ -412,7 +427,7 @@ view, text, image, input, textarea, button, picker {
 .wx-menu-row::after { border: 0; }
 .wx-menu-row .wx-menu-ic { flex: none; color: var(--muted); }
 .wx-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 24px 20px 0; }
-.wx-stat { padding-top: 16px; border-top: 1px solid var(--line); }
+.wx-stat { padding-top: 16px; box-shadow: inset 0 0.5px 0 var(--line); }
 .wx-stat-num { display: block; font-family: var(--font-display); font-size: 30px; font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums; }
 
 /* ---------- 空状态、错误、加载 ---------- */
@@ -485,22 +500,23 @@ view, text, image, input, textarea, button, picker {
 .wx-claimed-actions { margin-top: 40px; }
 
 /* ---------- 确认订单、订单详情 ---------- */
-.wx-checkout-spec, .wx-order-spec { margin: 32px 20px 0; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+.wx-checkout-spec, .wx-order-spec { margin: 32px 20px 0; padding-top: 20px; box-shadow: inset 0 0.5px 0 var(--line); font-size: 14px; line-height: 1.5; }
 .wx-form-section { margin-top: 40px; padding: 0 20px; }
 .wx-form-section > .wx-label { display: block; margin-bottom: 4px; }
-.wx-form-section .wx-plate { margin: 4px 0 0; }
-.wx-order-head { margin: 0 20px; padding: 24px 0; border-bottom: 1px solid var(--line); }
+.wx-form-section .wx-plate { margin: 4px -20px 0; }
+.wx-order-head { margin: 0 20px; padding: 24px 0; box-shadow: inset 0 -0.5px 0 var(--line); }
 .wx-order-head .wx-p { margin-top: 12px; }
 .wx-logi { margin: 24px 20px 0; }
 .wx-logi .wx-p { margin-top: 8px; }
-.wx-order-item { border-bottom: 1px solid var(--line); }
+.wx-order-item { box-shadow: inset 0 -0.5px 0 var(--line); }
 .wx-order-item .wx-row { border-bottom: 0; }
 .wx-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 20px 16px; }
 .wx-btn-compact { padding: 0 16px; font-size: 14px; }
 
 /* ---------- 工作台 ---------- */
-.wx-filter { display: flex; gap: 24px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.wx-filter { display: flex; gap: 24px; padding: 0 20px; box-shadow: inset 0 -0.5px 0 var(--line); }
 .wx-ftab {
+  position: relative;
   min-width: 44px;
   min-height: 44px;
   margin: 0;
@@ -509,15 +525,23 @@ view, text, image, input, textarea, button, picker {
   color: var(--muted);
   font-size: 14px;
   font-weight: 500;
+  letter-spacing: .02em;
   line-height: 44px;
   border: 0;
   border-radius: 0;
-  box-shadow: inset 0 -2px 0 transparent;
 }
 .wx-ftab::after { border: 0; }
-.wx-ftab.is-on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+/* 选中的页签：文字变深，底下一条 20×2 的短横，压在分隔线上 */
+.wx-ftab.is-on {
+  color: var(--ink);
+  background-image: linear-gradient(var(--ink), var(--ink));
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 20px 2px;
+}
 .wx-field-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
-.wx-field-row .wx-flabel { margin-bottom: 0; }
+/* 和开关同一行的标签不是标签，是一行说明 */
+.wx-field-row .wx-flabel { margin-bottom: 0; font-size: 16px; letter-spacing: 0; color: var(--ink); }
 /* 开关：整体 48×44，轨道画在中间，保证触控区够大 */
 .wx-switch { position: relative; flex: none; width: 48px; height: 44px; }
 .wx-switch-track {
@@ -526,22 +550,23 @@ view, text, image, input, textarea, button, picker {
   left: 0;
   width: 48px;
   height: 28px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-round);
   background: var(--paper);
-  transition: background-color var(--t-base) var(--ease), border-color var(--t-base) var(--ease);
+  box-shadow: 0 0 0 0.5px var(--line-strong);
+  transition: background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
 }
+/* 圆钮离轨道上下左右各 3.5 */
 .wx-switch-knob {
   position: absolute;
-  top: 11px;
-  left: 3px;
+  top: 12px;
+  left: 4px;
   width: 20px;
   height: 20px;
   border-radius: var(--r-round);
   background: var(--ink);
   transition: transform var(--t-base) var(--ease), background-color var(--t-base) var(--ease);
 }
-.wx-switch.on .wx-switch-track { background: var(--ink); border-color: var(--ink); }
+.wx-switch.on .wx-switch-track { background: var(--ink); box-shadow: 0 0 0 0.5px var(--ink); }
 .wx-switch.on .wx-switch-knob { background: var(--on-btn); transform: translateX(20px); }
 
 /* ---------- 动效 ---------- */

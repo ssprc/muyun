@@ -1,2 +1,4 @@
-/* 确认订单：地址卡右边的两个文字按钮 */
-.wx-addr-acts { position: absolute; top: 50%; right: 12px; display: flex; gap: 8px; transform: translateY(-50%); }
+/* 确认订单：地址带右边的两个文字按钮。展签是通栏的，所以离右边 20 + 12。
+   按钮为了触控区各有 44 宽，里面的字靠右排，两个词之间才是均匀的 16。 */
+.wx-addr-acts { position: absolute; top: 50%; right: 32px; display: flex; gap: 0; transform: translateY(-50%); }
+.wx-addr-acts .wx-btn-text { justify-content: flex-end; }

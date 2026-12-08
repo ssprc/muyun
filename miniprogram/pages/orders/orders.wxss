@@ -1,3 +1,4 @@
 /* 我的订单：五个状态页签，放不下时可以横向滑 */
 .wx-filter-scroll { width: 100%; white-space: nowrap; }
-.wx-filter-tabs { display: inline-flex; padding: 0 20px; border-bottom: 1px solid var(--line); }
+/* 线画在里面：这个条在一个横向滚动区里，画在外面会被滚动区裁掉 */
+.wx-filter-tabs { display: inline-flex; padding: 0 20px; box-shadow: inset 0 -0.5px 0 var(--line); }

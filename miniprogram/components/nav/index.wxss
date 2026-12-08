@@ -1,8 +1,11 @@
 /* 自定义导航栏。颜色靠继承：文字色和 CSS 变量都从页面的 .wx 根节点传下来。 */
 .wx-nav, .wx-status-pad { flex: none; }
 .wx-nav-row { display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+/* 返回键的点击区是 44×44，图标 22 居中，箭头的尖端离点击区左边约 6.6。
+   点击区往左挪 12，尖端落在 21 左右，和页面边距 20 对齐；标题左边补回 16，标题的位置不变。 */
+.wx-nav-row .wx-back { margin-left: -12px; }
 .wx-nav-title {
-  padding-left: 4px;
+  padding-left: 16px;
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 20px;
@@ -20,7 +23,8 @@
 }
 .wx-float-nav { position: absolute; z-index: 6; left: 16px; }
 .wx-back.on-image {
-  border: 1px solid var(--on-vitrine);
+  border: 0;
+  box-shadow: 0 0 0 0.5px var(--on-vitrine);
   background: var(--on-image);
   color: var(--on-vitrine);
 }
