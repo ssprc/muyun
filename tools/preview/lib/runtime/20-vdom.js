@@ -247,24 +247,34 @@ function setCaretPreserving(el, v) {
 /**
  * `placeholder-class` cannot style ::placeholder directly: measure an element with that
  * class and feed the computed colour/font-size to ::placeholder through CSS variables.
+ * The tokens a class like `.wx-ph { color: var(--muted) }` relies on are defined on the
+ * page's themed root (`.wx`), so the probe has to sit in the input's own root: measured
+ * against the page shell it fell back to the inherited colour (near black), which made
+ * placeholders invisible in the dark theme. The measurement is repeated whenever that
+ * root's class changes (theme switch). Elements are not in the tree while they are being
+ * patched, so this runs after the patch — see renderInstance.
  */
-function applyPlaceholderClass(el, cls, ctx) {
-  if (!cls) {
-    el.style.removeProperty("--wx-ph");
-    el.style.removeProperty("--wx-ph-fs");
-    return;
+function refreshPlaceholders(scope) {
+  const inputs = scope.querySelectorAll("input, textarea");
+  for (let i = 0; i < inputs.length; i++) {
+    const el = inputs[i];
+    const cls = el.__phCls;
+    if (!cls) continue;
+    const host = el.closest(".wx, .wx-scope") || el.__phRoot || frame;
+    const key = host.className + "|" + cls;
+    if (el.__phKey === key) continue;
+    const probe = document.createElement("span");
+    probe.className = cls;
+    probe.style.cssText = "position:absolute;visibility:hidden";
+    host.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    const color = cs.color;
+    const fontSize = cs.fontSize;
+    probe.remove();
+    el.style.setProperty("--wx-ph", color);
+    el.style.setProperty("--wx-ph-fs", fontSize);
+    el.__phKey = key;
   }
-  const root = (ctx && ctx.__rootEl) || frame;
-  const probe = document.createElement("span");
-  probe.className = cls;
-  probe.style.cssText = "position:absolute;visibility:hidden";
-  root.appendChild(probe);
-  const cs = getComputedStyle(probe);
-  const color = cs.color;
-  const fontSize = cs.fontSize;
-  probe.remove();
-  el.style.setProperty("--wx-ph", color);
-  el.style.setProperty("--wx-ph-fs", fontSize);
 }
 
 function autoSize(el) {
@@ -326,7 +336,15 @@ function applyInput(el, o, n, isTextarea) {
   }
 
   const pc = val("placeholder-class", "");
-  if ((!o && pc) || (o && (pc !== old("placeholder-class", "") || (a.style !== oa.style && pc)))) applyPlaceholderClass(el, pc, n.ctx);
+  if (!o || pc !== old("placeholder-class", "") || (a.style !== oa.style && pc)) {
+    // Only recorded here; the colour is measured once the element is in the tree.
+    el.__phCls = pc || "";
+    el.__phRoot = (n.ctx && n.ctx.__rootEl) || null;
+    if (!pc) {
+      el.style.removeProperty("--wx-ph");
+      el.style.removeProperty("--wx-ph-fs");
+    }
+  }
 
   const dis = !!a.disabled;
   if (!o || dis !== !!oa.disabled) {

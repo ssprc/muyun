@@ -67,15 +67,19 @@ function dirOf(id) {
 }
 
 function safeStringify(v) {
-  const seen = new Set();
+  // 只把"祖先里又出现自己"当作循环引用。同一个对象在两处被引用（比如几笔订单共用一个地址对象）是正常数据，
+  // 要原样写两份；以前见过的对象一律记下来，会把它错当成循环引用，写成字符串 "[Circular]"，
+  // 存进本地存储后读出来就坏了。
+  const ancestors = [];
   try {
-    return JSON.stringify(v, (k, x) => {
+    return JSON.stringify(v, function (k, x) {
       if (typeof x === "function") return "[Function]";
-      if (x && typeof x === "object") {
-        if (typeof Element !== "undefined" && x instanceof Element) return "<" + x.tagName.toLowerCase() + ">";
-        if (seen.has(x)) return "[Circular]";
-        seen.add(x);
-      }
+      if (typeof Element !== "undefined" && x instanceof Element) return "<" + x.tagName.toLowerCase() + ">";
+      if (!x || typeof x !== "object") return x;
+      // 回到了上一层：把上一层的兄弟节点从祖先里去掉
+      while (ancestors.length && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+      if (ancestors.includes(x)) return "[Circular]";
+      ancestors.push(x);
       return x;
     });
   } catch (e) {

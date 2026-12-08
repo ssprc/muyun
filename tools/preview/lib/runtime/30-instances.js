@@ -147,6 +147,8 @@ function renderInstance(inst) {
   }
   patchChildren(inst.__rootEl, inst.__ch, vnodes, inst);
   inst.__ch = vnodes;
+  // now that everything is in the tree (and the root's theme class is final)
+  refreshPlaceholders(inst.__rootEl);
   if (!isPage) syncSlot(inst);
   else {
     restoreFocus(inst.__rootEl, focusRec);
