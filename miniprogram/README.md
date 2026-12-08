@@ -60,26 +60,24 @@
 
 ## 云端部署
 
-环境 `cloud1-d1g7bd63p65724412` 已经在 2026-12-08 按下面的步骤部署过。换一个新环境时照着做：
+环境 `cloud1-d1g7bd63p65724412` 已经在 2026-12-08 按下面的步骤全部部署完毕（8 个集合均设为「无权限 [ADMINONLY]」、11 个索引已建、`initDemo` 已删、`bindPhone` 的手机号云调用权限已验证生效）。换一个新环境时照着做：
 
 1. `utils/config.js`：`USE_MOCK` 为 `false`，`CLOUD_ENV` 填实际的云环境 ID。
 2. 建集合、导入演示数据：`node tools/cloud-init/build.js` 会把一个一次性的初始化云函数打包到临时目录，并打印部署命令。部署后在小程序里调一次 `initDemo`，要带上它生成的口令。它建 8 个集合、把演示图片传到云存储、写入和本地演示相同的内容（都带 `demo: true`）。已有的不动，可以重跑；云函数默认 3 秒超时，第一次很可能在半路超时，再调一次就接着做完。用完在云开发控制台里删掉 `initDemo`。
 3. 索引：按《数据库设计.md》第三节在云开发控制台里建，初始化函数建不了索引。
-4. 集合权限：在云开发控制台里把 8 个集合逐个改成「所有用户不可读写」。小程序端不直连数据库，但这是最后一道防线。
+4. 集合权限：在云开发控制台里把 8 个集合逐个改成「所有用户不可读写」（控制台里叫「无权限 [ADMINONLY]」）。小程序端不直连数据库，但这是最后一道防线。
 5. 部署云函数。用命令行（要先在开发者工具的 设置 → 安全设置 里打开服务端口）：
 
    ```bash
    cli cloud functions deploy --env <环境 ID> --names <函数名，空格分隔> --remote-npm-install --project <本目录>
    ```
 
-   新建的函数第一次会卡在创建状态、传不上代码，重试一次就好。也可以在开发者工具里对 `cloudfunctions/` 下的 28 个目录逐个右键「上传并部署：云端安装依赖」。
+   新建的函数第一次会卡在创建状态、传不上代码，重试一次就好；`config.json` 里的云调用权限（`permissions.openapi`）会随命令行部署一起生效，超时时间则要到控制台改（默认 3 秒）。也可以在开发者工具里对 `cloudfunctions/` 下的 28 个目录逐个右键「上传并部署：云端安装依赖」。
 6. 配置主理人 openid：
    - 临时把 `cloudfunctions/adminCheck/index.js` 里 `// openid: OPENID,` 的注释放开，重新部署；
    - 进入「我的」页（会调用 adminCheck），在云开发控制台「云函数 → adminCheck → 日志」里看到自己的 openid；
    - 把 openid 填进 `adminCheck`、`getPiece`、`listPieces`、`createPiece`、`updatePiece`、`revokeClaim`、`listOrders`、`shipOrder` 八个函数顶部的 `ADMIN_OPENIDS`，重新部署，并把注释放回去。
 7. 商家入口在「我的」页底部，只对主理人显示。
-
-**这个环境还没做的**：索引（第 3 步）、集合权限（第 4 步）、删掉 `initDemo`（第 2 步）。另外命令行部署没有带上 `config.json` 里的超时时间；`bindPhone` 声明的手机号权限有没有生效，要在控制台里看一眼。
 
 ## 接入支付（云调用微信支付）
 
