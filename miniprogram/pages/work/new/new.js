@@ -1,4 +1,5 @@
 // 商家 · 新建 / 编辑档案。保存后显示编号和认领码，用来印随货档案卡。
+// 「AI 写简介」把作品图交给云函数 writeIntro（它去问豆包），拿回亮点和物语的草稿填进表单。
 const { call, uploadImage } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -27,6 +28,7 @@ createPage({
     saving: false,
     saved: null,
     canRevoke: false,
+    aiBusy: false,
   },
 
   onLoad(options) {
@@ -121,6 +123,38 @@ createPage({
     wx.previewImage({ urls: this.data.images, current: this.data.images[Number(e.currentTarget.dataset.index)] });
   },
 
+  // AI 写简介：把前 3 张图和已经填的内容交给云函数（它去问豆包），拿回「一句亮点」和「物语」的草稿。
+  // 两栏里已经有字时先问一下，免得把商家写好的内容冲掉
+  async writeIntro() {
+    if (this.data.aiBusy || this.data.uploading) return;
+    if (!this.data.images.length) {
+      toast("请先添加作品图");
+      return;
+    }
+    const f = this.data.form;
+    if (f.highlight.trim() || f.story.trim()) {
+      const replace = await new Promise((resolve) =>
+        wx.showModal({ title: "替换现在写的内容？", content: "AI 写的新草稿会替换「一句亮点」和「物语」里现有的内容。", confirmText: "替换", success: (res) => resolve(!!res.confirm) })
+      );
+      if (!replace) return;
+    }
+    const series = this.data.series.find((s) => s._id === this.data.seriesId);
+    this.setData({ aiBusy: true });
+    try {
+      const draft = await call("writeIntro", {
+        images: this.data.images.slice(0, 3),
+        name: f.name.trim(),
+        material: f.material.trim(),
+        craft: f.craft.trim(),
+        seriesName: series ? series.name : "",
+      });
+      this.setData({ "form.highlight": draft.highlight, "form.story": draft.story, aiBusy: false });
+    } catch (e) {
+      this.setData({ aiBusy: false });
+      toast((e && e.message) || "AI 没有写出来，稍后再试");
+    }
+  },
+
   onField(e) {
     this.setData({ [`form.${e.currentTarget.dataset.key}`]: e.detail.value });
   },
@@ -190,6 +224,7 @@ createPage({
       featured: false,
       saved: null,
       canRevoke: false,
+      aiBusy: false,
     });
   },
 

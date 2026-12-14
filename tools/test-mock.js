@@ -256,6 +256,13 @@ const failsWith = (promise, code) =>
     assert.ok(pieces.every((p) => p.seriesName), "商家接口带系列名");
   });
 
+  await test("商家：AI 写简介的演示接口要有图，按填了的内容给草稿，图只看前 3 张", async () => {
+    await failsWith(call("writeIntro", {}), "INVALID");
+    await failsWith(call("writeIntro", { images: [] }), "INVALID");
+    const draft = await call("writeIntro", { images: ["a.jpg", "b.jpg", "c.jpg", "d.jpg"], name: "茶针", material: "微凹黄檀" });
+    assert.deepStrictEqual([draft.ok, draft.highlight, draft.story.includes("茶针"), draft.story.includes("3 张")], [true, "演示草稿：微凹黄檀，顺着纹理下刀", true, true]);
+  });
+
   await test("商家订单列表：所有订单都带作品快照", async () => {
     const { orders } = await call("listOrders");
     assert.ok(orders.length >= 6);

@@ -140,6 +140,8 @@ function makeSdk() {
 
   // 云存储：cloudPath → 文件大小。fileID 由路径决定，同一个路径再传一次还是同一个 fileID
   const files = new Map();
+  // 云存储里文件的内容：fileID → Buffer，给要读图的函数（writeIntro）用
+  const fileBuffers = new Map();
   async function createCollection(name) {
     if (tables.has(name)) throw new Error("database collection already exists");
     tables.set(name, new Map());
@@ -153,6 +155,11 @@ function makeSdk() {
     async uploadFile({ cloudPath, fileContent }) {
       files.set(cloudPath, fileContent.length);
       return { fileID: `cloud://env-test/${cloudPath}` };
+    },
+    // 读云存储里的图：真实接口返回 { fileContent: Buffer }，文件不在时抛错
+    async downloadFile({ fileID }) {
+      if (!fileBuffers.has(fileID)) throw new Error(`cloud.downloadFile:fail file ${fileID} does not exist`);
+      return { fileContent: fileBuffers.get(fileID) };
     },
     openapi: {
       phonenumber: {
@@ -186,7 +193,16 @@ function makeSdk() {
       },
     },
     // 给测试用的后门
-    __: { ctx, wepay, tables, files, create: (name) => table(name, true), table: (name) => table(name), doc: (name, id) => table(name).get(String(id)) },
+    __: {
+      ctx,
+      wepay,
+      tables,
+      files,
+      create: (name) => table(name, true),
+      table: (name) => table(name),
+      doc: (name, id) => table(name).get(String(id)),
+      putFile: (fileID, buffer) => fileBuffers.set(fileID, buffer),
+    },
   };
   return sdk;
 }
@@ -493,7 +509,7 @@ const DAY = 24 * 3600 * 1000;
     const w = world();
     assert.strictEqual((await w.call("adminCheck")).isAdmin, false);
     assert.strictEqual((await w.call("adminCheck", {}, ADMIN)).isAdmin, true);
-    for (const [name, data] of [["listPieces", {}], ["createPiece", {}], ["updatePiece", { id: "p-0007", patch: {} }], ["revokeClaim", { id: "p-0001" }], ["listOrders", {}], ["shipOrder", { orderId: "x" }]]) {
+    for (const [name, data] of [["listPieces", {}], ["createPiece", {}], ["updatePiece", { id: "p-0007", patch: {} }], ["revokeClaim", { id: "p-0001" }], ["listOrders", {}], ["shipOrder", { orderId: "x" }], ["writeIntro", {}]]) {
       await failsWith(w.call(name, data), "NO_AUTH");
     }
   });
@@ -764,6 +780,158 @@ const DAY = 24 * 3600 * 1000;
     await failsWith(w.call("confirmReceipt", { orderId: order._id }), "NOT_FOUND");
     as(w.sdk, "o-buyer");
     await failsWith(w.call("confirmReceipt", { orderId: order._id }), "STATE");
+  });
+
+  // ---------- AI 写简介 ----------
+  // 假的豆包接口：顶替 https.request，记下请求的内容，按 ark 的设置回话。
+  // ark.status 不是 200 时回一个错误对象；ark.raw 直接指定回的原文；ark.hang 为真时不回话，等函数自己超时
+  const https = require("https");
+  const { EventEmitter } = require("events");
+  const realRequest = https.request;
+  const savedEnv = { ARK_API_KEY: process.env.ARK_API_KEY, ARK_MODEL: process.env.ARK_MODEL };
+  const ark = { requests: [], reply: null, status: 200, hang: false, raw: null };
+  const installFakeArk = () => {
+    https.request = (options, onRes) => {
+      let payload = "";
+      const req = new EventEmitter();
+      req.write = (chunk) => {
+        payload += chunk;
+      };
+      req.end = () => {
+        ark.requests.push({ path: options.path, auth: options.headers.Authorization, body: JSON.parse(payload) });
+        if (ark.hang) return;
+        const res = new EventEmitter();
+        res.statusCode = ark.status;
+        onRes(res);
+        res.emit("data", Buffer.from(ark.raw != null ? ark.raw : JSON.stringify(ark.status === 200 ? ark.reply : { error: { code: "ServerOverloaded", message: "busy" } })));
+        res.emit("end");
+      };
+      // 真实的 request 是过一会儿才报超时的，这里也不能当场报：函数还没来得及挂上出错的处理
+      req.setTimeout = (ms, cb) => {
+        if (ark.hang) setTimeout(cb, 5);
+      };
+      req.destroy = (err) => req.emit("error", err);
+      return req;
+    };
+  };
+  // 函数在加载时读环境变量，所以要先设好再建环境
+  const aiWorld = (configured = true) => {
+    if (configured) {
+      process.env.ARK_API_KEY = "test-key";
+      process.env.ARK_MODEL = "test-vision";
+    } else {
+      delete process.env.ARK_API_KEY;
+      delete process.env.ARK_MODEL;
+    }
+    return world();
+  };
+  const jpegOf = (mark) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]), Buffer.from(mark)]);
+  const pngOf = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), Buffer.from("png!")]);
+  const oneImage = { images: ["cloud://env-test/pieces/p-0007/01.jpg"], name: "茶则" };
+
+  await test("AI 写简介：买家调不了；没配密钥、没传图、取不到图时说清楚原因，不去问模型", async () => {
+    installFakeArk();
+    ark.requests.length = 0;
+    const off = aiWorld(false);
+    await failsWith(off.call("writeIntro", oneImage), "NO_AUTH");
+    await failsWith(off.call("writeIntro", oneImage, ADMIN), "AI_OFF");
+    assert.strictEqual(ark.requests.length, 0, "没配置时不发请求");
+
+    const w = aiWorld(true);
+    await failsWith(w.call("writeIntro", {}, ADMIN), "INVALID");
+    await failsWith(w.call("writeIntro", { images: ["https://example.com/a.jpg", "wxfile://tmp/a.jpg"] }, ADMIN), "INVALID");
+    await failsWith(w.call("writeIntro", oneImage, ADMIN), "AI_IMAGE");
+    w.sdk.__.putFile("cloud://env-test/pieces/p-0007/02.jpg", Buffer.alloc(6 * 1024 * 1024 + 1));
+    await failsWith(w.call("writeIntro", { images: ["cloud://env-test/pieces/p-0007/02.jpg"] }, ADMIN), "AI_IMAGE");
+    assert.strictEqual(ark.requests.length, 0, "图有问题时不发请求");
+  });
+
+  await test("AI 写简介：把前 3 张图和已经填的信息发给豆包，拿回清理过的亮点和物语", async () => {
+    installFakeArk();
+    ark.requests.length = 0;
+    ark.hang = false;
+    ark.status = 200;
+    ark.raw = null;
+    ark.reply = {
+      choices: [
+        {
+          message: {
+            content: "好的，这是草稿：\n```json\n" + JSON.stringify({ highlight: '  "红金双色，分界像山水一样自然。"', story: "整块大料开出……。\n\n第二段。" + "字".repeat(400) }) + "\n```",
+          },
+        },
+      ],
+    };
+    const w = aiWorld(true);
+    const fileID = (n) => `cloud://env-test/pieces/p-0007/0${n}.jpg`;
+    w.sdk.__.putFile(fileID(1), jpegOf("one"));
+    w.sdk.__.putFile(fileID(2), pngOf());
+    w.sdk.__.putFile(fileID(3), jpegOf("three"));
+    w.sdk.__.putFile(fileID(4), jpegOf("four"));
+
+    const res = await w.call("writeIntro", { images: [fileID(1), fileID(2), fileID(3), fileID(4)], name: " 龟背竹杯垫 · 双色 ", material: "大红酸枝", craft: "", seriesName: "龟背竹杯垫", junk: "x" }, ADMIN);
+    assert.deepStrictEqual(Object.keys(res).sort(), ["highlight", "ok", "story"]);
+    assert.deepStrictEqual([res.highlight, Array.from(res.highlight).length <= 40], ['红金双色，分界像山水一样自然。', true], "去掉了前后的空格和引号");
+    assert.strictEqual(Array.from(res.story).length, 300, "物语超过 300 字就截到 300 字");
+    assert.ok(res.story.startsWith("整块大料开出……。 第二段。"), "换行并成空格");
+
+    assert.strictEqual(ark.requests.length, 1);
+    const req = ark.requests[0];
+    assert.deepStrictEqual(
+      [req.path, req.auth, req.body.model, req.body.messages[0].role, req.body.messages[1].role],
+      ["/api/v3/chat/completions", "Bearer test-key", "test-vision", "system", "user"],
+    );
+    assert.ok(req.body.messages[0].content.includes("不要编"), "给模型定了规矩：不编造");
+    const parts = req.body.messages[1].content;
+    assert.strictEqual(parts.length, 4, "3 张图加一段文字，第 4 张不带");
+    assert.deepStrictEqual(
+      parts.slice(0, 3).map((p) => p.type),
+      ["image_url", "image_url", "image_url"],
+    );
+    assert.ok(parts[0].image_url.url.startsWith("data:image/jpeg;base64,/9j/"), "JPEG 按文件头认出来");
+    assert.ok(parts[1].image_url.url.startsWith("data:image/png;base64,iVBORw0KGgo"), "PNG 按文件头认出来");
+    assert.ok(Buffer.from(parts[2].image_url.url.split(",")[1], "base64").toString().endsWith("three"), "图的内容原样带过去");
+    assert.strictEqual(parts[3].type, "text");
+    const prompt = parts[3].text;
+    assert.ok(prompt.includes("名称：龟背竹杯垫 · 双色") && prompt.includes("木种：大红酸枝") && prompt.includes("系列：龟背竹杯垫"), "带上商家填了的信息，前后的空格去掉了");
+    assert.ok(!prompt.includes("工艺"), "没填的不提");
+    assert.ok(!("junk" in req.body), "调用时多带的字段不会转给模型");
+  });
+
+  await test("AI 写简介：模型超时、报错、写的内容读不懂时给看得懂的提示；只写一段时另一栏不空着", async () => {
+    installFakeArk();
+    ark.requests.length = 0;
+    const w = aiWorld(true);
+    w.sdk.__.putFile(oneImage.images[0], jpegOf("one"));
+
+    ark.hang = true;
+    await failsWith(w.call("writeIntro", oneImage, ADMIN), "AI_TIMEOUT");
+    ark.hang = false;
+    ark.status = 429;
+    ark.raw = null;
+    await failsWith(w.call("writeIntro", oneImage, ADMIN), "AI_ERROR");
+    ark.status = 200;
+    ark.raw = "<html>not json</html>";
+    await failsWith(w.call("writeIntro", oneImage, ADMIN), "AI_ERROR");
+    ark.raw = JSON.stringify({ error: { code: "AuthenticationError", message: "bad key" } });
+    await failsWith(w.call("writeIntro", oneImage, ADMIN), "AI_ERROR");
+    ark.raw = JSON.stringify({ choices: [{ message: { content: "抱歉，我看不清这张图。" } }] });
+    await failsWith(w.call("writeIntro", oneImage, ADMIN), "AI_SHAPE");
+    assert.ok(logs.some((l) => l.includes("AuthenticationError")), "真实原因写进日志，方便排查");
+
+    // 回复的 content 是分段数组的写法；只写了亮点时，物语先用这一句
+    ark.raw = null;
+    ark.reply = { choices: [{ message: { content: [{ type: "text", text: '{"highlight":"一叶成型，壁上留刀痕"}' }] } }] };
+    assert.deepStrictEqual(await w.call("writeIntro", oneImage, ADMIN), { ok: true, highlight: "一叶成型，壁上留刀痕", story: "一叶成型，壁上留刀痕" });
+    // 只写了物语时，亮点取第一句
+    ark.reply = { choices: [{ message: { content: '{"story":"整木开出。杯沿留了一道细边。"}' } }] };
+    const onlyStory = await w.call("writeIntro", oneImage, ADMIN);
+    assert.deepStrictEqual([onlyStory.highlight, onlyStory.story], ["整木开出", "整木开出。杯沿留了一道细边。"]);
+  });
+
+  https.request = realRequest;
+  Object.keys(savedEnv).forEach((k) => {
+    if (savedEnv[k] == null) delete process.env[k];
+    else process.env[k] = savedEnv[k];
   });
 
   console.error = realError;

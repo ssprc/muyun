@@ -115,6 +115,8 @@ function dataFields(src) {
   scan(/\bdata\s*:\s*\{/g);
   scan(/\bproperties\s*:\s*\{/g);
   scan(/\bsetData\s*\(\s*\{/g);
+  // utils/page.js 的 createPage 给每个页面的 data 都注入这几项，页面脚本里搜不到
+  for (const k of ["theme", "footPad", "tabHeight", "sellInApp"]) fields.add(k);
   return fields;
 }
 

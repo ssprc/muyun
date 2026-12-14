@@ -1,13 +1,14 @@
 // 作品详情（单件）：图片、展签、档案、物语；收藏、分享、购买；同系列的其他作品。
-// 首图压在状态栏下面，返回键浮在图上。
+// 首图压在状态栏下面，返回键浮在图上。站内交易关着时（utils/config.js 的 SELL_IN_APP）没有购买按钮。
 const { call } = require("../../utils/api");
 const { createPage, toast } = require("../../utils/page");
+const { SELL_IN_APP } = require("../../utils/config");
 const fmt = require("../../utils/format");
 const go = require("../../utils/nav");
 const { decorate } = require("../../utils/piece");
 
 const NOTE = {
-  sale: "确认收货后，这件作品会收入你的展馆，档案随之生成。",
+  sale: SELL_IN_APP ? "确认收货后，这件作品会收入你的展馆，档案随之生成。" : "这件作品卖出后，新主人凭随货的档案卡认领入藏。",
   sold: "这件作品已售出，正在去新主人家的路上。",
   pendingClaim: "这件作品在线下售出，等它的主人凭档案卡认领。",
   mine: "这件作品在你的展馆里。",

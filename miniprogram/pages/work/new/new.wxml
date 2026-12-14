@@ -42,6 +42,10 @@
             </view>
           </view>
           <view class="wx-help wx-caption">第 1 张是主图，列表里显示的就是它；建议第 2 张放纹理特写。黑底，单顶光，45° 俯拍，正方形。最多 9 张。</view>
+          <view class="wx-ai">
+            <button class="wx-btn-text" hover-class="none" disabled="{{aiBusy || uploading || !images.length}}" bindtap="writeIntro">{{aiBusy ? 'AI 正在写…' : 'AI 写简介'}}</button>
+            <view class="wx-help wx-caption">按前 3 张作品图写「一句亮点」和「物语」，写完可以再改。</view>
+          </view>
         </view>
 
         <view class="wx-form-section">

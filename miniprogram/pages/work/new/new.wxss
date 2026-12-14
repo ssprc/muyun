@@ -34,6 +34,10 @@
 }
 .wx-x-ic { transform: rotate(45deg); }
 .wx-form-section .wx-help { margin-top: 8px; }
+/* 作品图下面的「AI 写简介」 */
+.wx-ai { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.wx-ai .wx-btn-text[disabled] { color: var(--muted); text-decoration-color: transparent; }
+.wx-ai .wx-help { flex: 1; margin-top: 0; line-height: 1.5; }
 .wx-revoke { margin-top: 32px; padding-top: 20px; box-shadow: inset 0 0.5px 0 var(--line); }
 .wx-danger-text { color: var(--danger); }
 

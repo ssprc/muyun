@@ -16,8 +16,8 @@
         <wicon name="chevron" size="20" class="wx-menu-ic" />
       </view>
 
-      <!-- 我的订单：四个状态 -->
-      <view class="wx-orders">
+      <!-- 我的订单：四个状态。站内交易关着时不显示 -->
+      <view wx:if="{{sellInApp}}" class="wx-orders">
         <view class="wx-orders-h" hover-class="wx-press" bindtap="goOrders" aria-role="button">
           <view class="wx-small">我的订单</view>
           <view class="wx-menu-right"><view class="wx-caption">全部订单</view><wicon name="chevron" size="20" class="wx-menu-ic" /></view>
@@ -43,7 +43,7 @@
       <!-- 常用入口 -->
       <view class="wx-menu" aria-role="nav" aria-label="我的">
         <view class="wx-menu-row" hover-class="wx-press" bindtap="goFavorites" aria-role="button">商品收藏<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
-        <view class="wx-menu-row" hover-class="wx-press" bindtap="goAddresses" aria-role="button">收货地址<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        <view wx:if="{{sellInApp}}" class="wx-menu-row" hover-class="wx-press" bindtap="goAddresses" aria-role="button">收货地址<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
         <button class="wx-menu-row" hover-class="wx-press" open-type="contact">联系客服<wicon name="chevron" size="20" class="wx-menu-ic" /></button>
         <view class="wx-menu-row" hover-class="wx-press" bindtap="goClaim" aria-role="button">认领藏品<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
         <view class="wx-menu-row" hover-class="wx-press" bindtap="pickTheme" aria-role="button">

@@ -399,6 +399,20 @@ function execute(name, data = {}) {
       return { ok: true };
     }
 
+    // ---------- 商家：AI 写简介 ----------
+    // 本地演示不调模型：按传进来的内容拼一段固定的草稿，让页面的流程能走通
+    case "writeIntro": {
+      const images = Array.isArray(data.images) ? data.images : [];
+      if (!images.length) return fail("INVALID", "请先添加作品图");
+      const name = String(data.name || "").trim() || "这件作品";
+      const material = String(data.material || "").trim() || "木";
+      return {
+        ok: true,
+        highlight: `演示草稿：${material}，顺着纹理下刀`,
+        story: `这是本地演示里 AI 写的物语：${name}以${material}为料，看了 ${images.slice(0, 3).length} 张作品图。连上豆包之后，这里会是按图片写的草稿。`,
+      };
+    }
+
     // ---------- 订单 ----------
     case "createOrder": {
       const p = byId(state.pieces, data.pieceId);
@@ -518,8 +532,8 @@ function execute(name, data = {}) {
 }
 
 function callMock(name, data = {}) {
-  // 认领和付款多等一会儿，模拟核验和支付过程
-  const wait = name === "payOrder" || name === "claimPiece" ? 900 : 120;
+  // 认领和付款多等一会儿，模拟核验和支付过程；AI 写简介也要等模型
+  const wait = name === "payOrder" || name === "claimPiece" || name === "writeIntro" ? 900 : 120;
   return new Promise((resolve, reject) => {
     setTimeout(() => {
       try {

@@ -84,7 +84,7 @@
       <button class="wx-iconbtn {{favorited ? 'is-fav' : ''}}" hover-class="wx-hover" bindtap="toggleFav" aria-label="{{favorited ? '取消收藏' : '收藏'}}">
         <wicon name="heart" size="20" />
       </button>
-      <button wx:if="{{piece.status === 'sale'}}" class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="buy">购买此件</button>
+      <button wx:if="{{sellInApp && piece.status === 'sale'}}" class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="buy">购买此件</button>
     </view>
   </block>
 </view>

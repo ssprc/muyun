@@ -1,7 +1,9 @@
 // 我的（标签页）：头像和昵称、订单的四个状态、收藏、地址、客服。
 // 商家工作台的入口只对主理人显示（本地演示模式下当前用户就是商家）。
+// 站内交易关着时（utils/config.js 的 SELL_IN_APP）没有订单和收货地址，工作台直接进作品管理。
 const { call } = require("../../utils/api");
 const { createPage } = require("../../utils/page");
+const { SELL_IN_APP } = require("../../utils/config");
 const go = require("../../utils/nav");
 const { setTheme } = require("../../utils/theme");
 
@@ -25,9 +27,14 @@ createPage({
       .then(({ user }) => this.setData({ user, phoneText: maskPhone(user.phone) }))
       .catch(() => {});
     try {
-      const [{ pieces }, { orders }] = await Promise.all([call("getGallery"), call("getOrders")]);
-      const count = (key) => orders.filter((o) => o.state === key).length;
-      this.setData({ owned: pieces.length, orderStates: ORDER_STATES.map((s) => Object.assign({}, s, { count: count(s.key) })) });
+      if (SELL_IN_APP) {
+        const [{ pieces }, { orders }] = await Promise.all([call("getGallery"), call("getOrders")]);
+        const count = (key) => orders.filter((o) => o.state === key).length;
+        this.setData({ owned: pieces.length, orderStates: ORDER_STATES.map((s) => Object.assign({}, s, { count: count(s.key) })) });
+      } else {
+        const { pieces } = await call("getGallery");
+        this.setData({ owned: pieces.length });
+      }
     } catch (e) {
       // 概况读不到不阻塞页面
     }
@@ -58,7 +65,8 @@ createPage({
   },
 
   goWork() {
-    go.workOrders();
+    if (SELL_IN_APP) go.workOrders();
+    else go.workPieces();
   },
 
   // 浅色美术馆 / 暗厅 两套风格

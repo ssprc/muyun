@@ -37,7 +37,7 @@
 
         <view class="wx-note">
           <wicon name="seal" size="20" class="wx-note-ic" />
-          <view class="wx-small">每一件都是独一件，在售的可以直接下单，入藏后不再出售。</view>
+          <view class="wx-small">每一件都是独一件，{{sellInApp ? '在售的可以直接下单，' : ''}}入藏后不再出售。</view>
         </view>
       </view>
     </view>

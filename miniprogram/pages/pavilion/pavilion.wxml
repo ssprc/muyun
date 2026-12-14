@@ -6,7 +6,7 @@
       <view wx:if="{{!loading && !pieces.length}}" class="wx-empty">
         <wicon name="seal" size="56" class="wx-empty-ic" />
         <view class="wx-h2">你的展馆还空着</view>
-        <view class="wx-p">在展厅买入的作品，确认收货后会自动入藏。线下买的，用档案卡上的编号认领。</view>
+        <view class="wx-p">{{sellInApp ? '在展厅买入的作品，确认收货后会自动入藏。' : ''}}线下买的，用档案卡上的编号认领。</view>
         <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goClaim">认领藏品</button>
         <button class="wx-btn-text" hover-class="none" bindtap="goHome">去逛逛</button>
       </view>

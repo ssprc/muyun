@@ -1,6 +1,6 @@
 # 物相 小程序（微信小程序 + 云开发）
 
-一物一相，一件一档。商品分「系列 → 单件」两级，每件作品都是独一件，可以直接下单，确认收货后自动入藏；线下买的凭档案卡上的编号和认领码认领。
+一物一相，一件一档。商品分「系列 → 单件」两级，每件作品都是独一份。小程序现在只做展示：看中了在站外下单，买到的凭档案卡上的编号和认领码认领。站内下单和支付的代码都留着，由一个开关控制，见「展示模式」。
 
 数据库、页面结构和建库步骤见项目根目录的 **[数据库设计.md](../数据库设计.md)**。
 
@@ -10,7 +10,7 @@
 
 - 前台：原生小程序（WXML / WXSS / JS），无框架、无 npm 依赖。买家身份 = 微信 openid，无需注册登录。
 - 数据访问：页面只调 `utils/api.js` 的 `call(接口名, 参数)`；本地演示和云端用同一组接口、同样的返回结构。
-- 云端接口：`cloudfunctions/` 下 28 个云函数，所有数据读写都经过云函数，前端不直查数据库。
+- 云端接口：`cloudfunctions/` 下 29 个云函数，所有数据读写都经过云函数，前端不直查数据库。
 - 云端数据：`series`、`pieces`、`banners`、`users`、`addresses`、`favorites`、`orders`、`counters` 八个集合。照片存云存储。
 - 商家权限：主理人 openid 白名单，在云函数里校验，买家调不了商家接口。
 
@@ -21,20 +21,53 @@
 | 首页 | pages/home/home | 标签页。轮播图（左右滑）+ 在售作品卡片 |
 | 商品 | pages/shop/shop | 标签页。系列列表：封面、在售件数、价格区间 |
 | 展馆 | pages/pavilion/pavilion | 标签页。我入藏的作品，认领入口 |
-| 我的 | pages/profile/profile | 标签页。头像昵称手机号、订单四个状态、商品收藏、收货地址、联系客服 |
+| 我的 | pages/profile/profile | 标签页。头像昵称手机号、商品收藏、联系客服；站内交易打开时另有订单四个状态、收货地址 |
 | 系列 | pages/series/series | 器型介绍 + 这个系列下的所有单件 |
-| 作品详情 | pages/detail/detail | 单件的图片、档案、物语；收藏、分享、购买；同系列其他作品 |
-| 我的订单 | pages/orders/orders | 全部 / 待付款 / 待发货 / 待收货 / 已完成 |
+| 作品详情 | pages/detail/detail | 单件的图片、档案、物语；收藏、分享；站内交易打开时可以购买；同系列其他作品 |
+| 我的订单 | pages/orders/orders | 全部 / 待付款 / 待发货 / 待收货 / 已完成（站内交易打开时才有入口） |
 | 商品收藏 | pages/favorites/favorites | 收藏过的单件 |
-| 收货地址 | pages/address/list、pages/address/edit | 地址簿：新增、编辑、删除、设默认；下单时选一个 |
+| 收货地址 | pages/address/list、pages/address/edit | 地址簿：新增、编辑、删除、设默认；下单时选一个（站内交易打开时才有入口） |
 | 个人资料 | pages/settings/profile | 换头像、改昵称、绑定手机号 |
-| 确认订单 | pages/checkout/checkout | 选地址、提交订单、支付弹层 |
-| 订单详情 | pages/order/order | 待付款 / 待发货 / 待收货 / 已完成 / 已关闭 |
+| 确认订单 | pages/checkout/checkout | 选地址、提交订单、支付弹层（站内交易打开时才有入口） |
+| 订单详情 | pages/order/order | 待付款 / 待发货 / 待收货 / 已完成 / 已关闭（站内交易打开时才有入口） |
 | 入藏 | pages/claimed/claimed | 入藏成功 |
 | 认领藏品 | pages/claim/claim | 编号 + 认领码，或扫码 |
-| 商家 · 订单 | pages/work/orders/orders | 待发货 / 待收货 / 已完成 / 待退款，发货和填单号 |
+| 商家 · 订单 | pages/work/orders/orders | 待发货 / 待收货 / 已完成 / 待退款，发货和填单号（站内交易打开时才有入口） |
 | 商家 · 作品 | pages/work/pieces/pieces | 全部作品的状态，点进去编辑档案 |
-| 商家 · 档案 | pages/work/new/new | 新建或编辑：选系列、传最多 9 张图、定价、上架 |
+| 商家 · 档案 | pages/work/new/new | 新建或编辑：选系列、传最多 9 张图、AI 写简介、定价、上架 |
+
+## 展示模式
+
+`utils/config.js` 里的 `SELL_IN_APP` 是站内交易的开关，现在是 `false`：小程序只负责把作品摆出来，下单在小程序外面完成，没有商户号也能上线。云模式和本地演示模式都跟着它走。
+
+关着的时候：
+
+- 作品详情页没有「购买此件」按钮，系列页的说明里不提下单；价格照常显示。
+- 「我的」里没有「我的订单」和「收货地址」，页面也不再取订单。
+- 「商家工作台」先进作品管理，商家订单页没有入口。
+
+页面的 `data.sellInApp` 就是这个开关，模板用它藏入口；页面脚本里直接读 `utils/config.js`。
+
+卖掉一件的做法：商家在作品管理里把它**下架**，作品变成「线下已售」，随货附档案卡，买家在「展馆」里凭编号和认领码认领。
+
+以后要在小程序里收钱，把 `SELL_IN_APP` 改成 `true`，再按「接入支付」开通商户号。订单、地址、支付的页面和云函数都在，开关一开就能用。
+
+## AI 写简介（豆包）
+
+「商家 · 档案」页，传了作品图以后，图下面有「AI 写简介」按钮。它把前 3 张作品图和已经填的名称、系列、木种、工艺交给豆包（火山方舟），拿回「一句亮点」和「物语」的草稿填进表单，商家改完再保存。两栏里已经有字时先问一句要不要替换。只有主理人能用。
+
+- 云函数：`cloudfunctions/writeIntro`。从小程序端收到的是云存储的 fileID，函数自己取图、转成 base64 再发给豆包，密钥不经过小程序。
+- 配置在这个云函数的环境变量里，不写进仓库：
+
+  | 变量 | 说明 |
+  |---|---|
+  | `ARK_API_KEY` | 火山方舟的 API Key |
+  | `ARK_MODEL` | 模型 ID 或推理接入点 ID，要在方舟控制台先开通，要有看图的能力 |
+  | `ARK_BASE_URL` | 接口地址，可不填，默认 `https://ark.cn-beijing.volces.com/api/v3` |
+
+- 部署后在云开发控制台里找到 `writeIntro` 的函数配置，加上面两个环境变量，并把超时时间从 3 秒调到 60 秒（模型要十几秒）。没有配置时按钮会提示「AI 写简介还没有配置」。
+- 豆包按用量计费，价格以火山方舟控制台为准。
+- **还没有用真实的豆包接口试过**：`tools/test-cloud.js` 里用的是假的接口，只验证了发出去的内容和出错时的处理。配好以后要真点一次。
 
 ## 交易规则
 
@@ -51,12 +84,13 @@
 
 `tools/test-pages.js` 和浏览器预览器固定跑本地演示，不受这个开关影响。
 
-- 数据存在小程序本地 Storage（键 `wuxiang.mock.v3`）。当前用户既是买家，也是商家，一条手机上能走完整条流程：买 → 商家工作台发货 → 我的订单里确认收货 → 入藏。
+- 数据存在小程序本地 Storage（键 `wuxiang.mock.v3`）。当前用户既是买家，也是商家，一条手机上能走完整条流程：买 → 商家工作台发货 → 我的订单里确认收货 → 入藏。这条流程要先把 `SELL_IN_APP` 改成 `true`，现在的展示模式下没有购买按钮和订单入口。
 - 支付是模拟的：点「确认支付」等约 1 秒就算付成功。
 - 演示内容：4 个系列、6 件作品（3 件在售）、3 张轮播图、1 个收货地址、1 件收藏、3 笔订单（待付款、超时关闭、付款后作品被占而待退款，各 1 笔）。
 - 认领演示凭证：编号 `0003`，认领码 `3303`。
 - 长按首页左上角的招牌，可以把演示数据恢复成初始状态。
 - 预览器里绑定手机号直接记一个号码；真机上走微信的手机号验证。
+- 「AI 写简介」在演示模式里不连豆包，按填了的名称、木种给一段标明「演示草稿」的文字。
 
 ## 云端部署
 
@@ -72,14 +106,16 @@
    cli cloud functions deploy --env <环境 ID> --names <函数名，空格分隔> --remote-npm-install --project <本目录>
    ```
 
-   新建的函数第一次会卡在创建状态、传不上代码，重试一次就好；`config.json` 里的云调用权限（`permissions.openapi`）会随命令行部署一起生效，超时时间则要到控制台改（默认 3 秒）。也可以在开发者工具里对 `cloudfunctions/` 下的 28 个目录逐个右键「上传并部署：云端安装依赖」。
+   新建的函数第一次会卡在创建状态、传不上代码，重试一次就好；`config.json` 里的云调用权限（`permissions.openapi`）会随命令行部署一起生效，超时时间则要到控制台改（默认 3 秒）。也可以在开发者工具里对 `cloudfunctions/` 下的 29 个目录逐个右键「上传并部署：云端安装依赖」。
 6. 配置主理人 openid：
    - 临时把 `cloudfunctions/adminCheck/index.js` 里 `// openid: OPENID,` 的注释放开，重新部署；
    - 进入「我的」页（会调用 adminCheck），在云开发控制台「云函数 → adminCheck → 日志」里看到自己的 openid；
-   - 把 openid 填进 `adminCheck`、`getPiece`、`listPieces`、`createPiece`、`updatePiece`、`revokeClaim`、`listOrders`、`shipOrder` 八个函数顶部的 `ADMIN_OPENIDS`，重新部署，并把注释放回去。
+   - 把 openid 填进 `adminCheck`、`getPiece`、`listPieces`、`createPiece`、`updatePiece`、`revokeClaim`、`listOrders`、`shipOrder`、`writeIntro` 九个函数顶部的 `ADMIN_OPENIDS`，重新部署，并把注释放回去。
 7. 商家入口在「我的」页底部，只对主理人显示。
 
 ## 接入支付（云调用微信支付）
+
+**现在用不上。** 展示模式下小程序里不收钱，不需要商户号，下面这几步也不用做。等要在小程序里收钱时再照着开通。
 
 代码已经写好（`payOrder`、`payCallback` 两个云函数和 `utils/pay.js`），但没有用真实商户号测试过。开通步骤：
 
@@ -108,7 +144,7 @@
 node tools/check.js            # 静态检查：语法、标签配对、事件函数、require 路径、图片，并用开发者工具自带的编译器编译 WXML 和 WXSS
 node tools/test-mock.js        # 本地后端的订单、认领、收藏、地址簿逻辑
 node tools/test-pages.js       # 每个页面脚本的流程
-node tools/test-cloud.js       # 云函数的逻辑：用一个内存版的云开发跑这 28 个函数，不需要开通云开发
+node tools/test-cloud.js       # 云函数的逻辑：用一个内存版的云开发跑这 29 个函数，不需要开通云开发
 node tools/preview/build.js    # 生成浏览器预览（tools/preview/out），不需要开发者工具
 ```
 

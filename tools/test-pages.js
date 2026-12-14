@@ -217,11 +217,17 @@ const mock = require(path.join(MP, "utils", "mock.js"));
   });
 
   await test("我的：资料、订单四个状态、入口", async () => {
+    const { SELL_IN_APP } = require(path.join(MP, "utils", "config.js"));
     const p = load("pages/profile/profile.js");
     p.onShow();
     await until(() => p.data.user && p.data.owned === 2 && p.data.isAdmin);
     assert.strictEqual(p.data.phoneText, "138****2061");
-    assert.deepStrictEqual(p.data.orderStates.map((s) => s.label + s.count), ["待付款1", "待发货0", "待收货0", "已完成0"]);
+    // 站内交易关着时页面不取订单，四个状态上就没有数量
+    assert.deepStrictEqual(
+      p.data.orderStates.map((s) => s.label + (SELL_IN_APP ? s.count : s.count || "")),
+      SELL_IN_APP ? ["待付款1", "待发货0", "待收货0", "已完成0"] : ["待付款", "待发货", "待收货", "已完成"],
+    );
+    assert.strictEqual(p.data.sellInApp, SELL_IN_APP, "开关交给了页面，模板据此藏起订单和地址");
     p.goProfile();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/settings/profile");
     p.goOrders(ev({ state: "shipped" }));
@@ -240,7 +246,7 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(lastCall("setNavigationBarColor").arg.frontColor, "#ffffff", "切换风格的当场就换状态栏颜色");
     store["wuxiang.theme"] = "light";
     p.goWork();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/orders/orders");
+    assert.strictEqual(lastCall("navigateTo").arg.url, SELL_IN_APP ? "/pages/work/orders/orders" : "/pages/work/pieces/pieces", "站内交易关着时工作台直接进作品管理");
   });
 
   await test("我的订单：状态页签和数量", async () => {
@@ -542,6 +548,64 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.deepStrictEqual([e.data.seriesId, e.data.seriesLabel, e.data.seriesIndex], ["s-zhenzhi", "镇纸", 2]);
     assert.strictEqual(e.data.images.length, 2);
     assert.strictEqual(e.data.canRevoke, true);
+  });
+
+  await test("商家 · 新建档案：AI 写简介按前 3 张图填进亮点和物语；两栏里有字时先问一下", async () => {
+    const p = load("pages/work/new/new.js");
+    p.onShow();
+    await until(() => p.data.series.length === 4);
+    p.onSeries(ev({}, { value: 1 }));
+    await p.writeIntro();
+    assert.strictEqual(lastCall("showToast").arg.title, "请先添加作品图", "没有图时点不了");
+    assert.strictEqual(p.data.aiBusy, false);
+
+    global.wx.chooseMedia = () =>
+      Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://a.jpg" }, { tempFilePath: "wxfile://b.jpg" }, { tempFilePath: "wxfile://c.jpg" }, { tempFilePath: "wxfile://d.jpg" }] });
+    await p.addImage();
+    delete global.wx.chooseMedia;
+    p.onField(ev({ key: "name" }, { value: "茶针 · 一寸" }));
+    p.onField(ev({ key: "material" }, { value: "微凹黄檀" }));
+
+    // 两栏是空的：不问，直接填
+    const modals = () => calls.filter((c) => c.name === "showModal").length;
+    const before = modals();
+    const running = p.writeIntro();
+    assert.strictEqual(p.data.aiBusy, true, "等模型的时候按钮显示在写");
+    await running;
+    assert.strictEqual(modals(), before, "两栏是空的不用问");
+    assert.strictEqual(p.data.aiBusy, false);
+    assert.deepStrictEqual(
+      [p.data.form.highlight, p.data.form.story],
+      ["演示草稿：微凹黄檀，顺着纹理下刀", "这是本地演示里 AI 写的物语：茶针 · 一寸以微凹黄檀为料，看了 3 张作品图。连上豆包之后，这里会是按图片写的草稿。"],
+      "按填了的木种和名称写，图只带前 3 张"
+    );
+
+    // 两栏里有字：先问；选了不替换，内容原样不动
+    const kept = p.data.form.highlight;
+    modalAnswer.confirm = false;
+    await p.writeIntro();
+    modalAnswer.confirm = true;
+    const asked = lastCall("showModal").arg;
+    assert.deepStrictEqual([asked.title, asked.confirmText], ["替换现在写的内容？", "替换"]);
+    assert.strictEqual(p.data.form.highlight, kept, "不替换时内容不动");
+
+    // 选了替换：新草稿盖上去
+    p.onField(ev({ key: "material" }, { value: "大红酸枝" }));
+    await p.writeIntro();
+    assert.strictEqual(p.data.form.highlight, "演示草稿：大红酸枝，顺着纹理下刀");
+
+    // 云函数报错（比如还没配密钥）：把原因告诉商家，按钮恢复
+    const realCall = api.call;
+    api.call = async () => {
+      throw Object.assign(new Error("AI 写简介还没有配置"), { code: "AI_OFF" });
+    };
+    const q = load("pages/work/new/new.js");
+    q.setData({ images: ["wxfile://a.jpg"] });
+    await q.writeIntro();
+    api.call = realCall;
+    assert.strictEqual(lastCall("showToast").arg.title, "AI 写简介还没有配置");
+    assert.strictEqual(q.data.aiBusy, false, "失败后按钮恢复");
+    assert.strictEqual(q.data.form.highlight, "", "失败时不往表单里写东西");
   });
 
   await test("商家 · 订单管理：发货弹层", async () => {
