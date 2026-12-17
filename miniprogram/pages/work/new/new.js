@@ -381,8 +381,13 @@ createPage({
     );
   },
 
+  // 保存后「返回」：底下就是某个商家根页（工作台/订单/作品/更多）时直接返回，它会 onShow 重拉列表，
+  // 不再往栈里压一层；从别处（深链）进来才 redirectTo 到作品页
   goList() {
-    go.workPieces();
+    const pages = getCurrentPages();
+    const below = pages.length > 1 ? pages[pages.length - 2].route : "";
+    if (/^pages\/work\/(home|orders|pieces|more)\//.test(below || "")) wx.navigateBack();
+    else go.workPieces();
   },
 
   openArchive() {

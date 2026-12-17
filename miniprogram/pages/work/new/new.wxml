@@ -25,7 +25,7 @@
         </view>
         <view class="wx-help wx-caption">把编号、认领码和溯源码印在随货档案卡上。线下卖出的作品，买家凭编号和认领码认领入藏。</view>
         <view class="wx-claimed-actions">
-          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goList">返回作品管理</button>
+          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goList">返回</button>
           <button wx:if="{{!id}}" class="wx-btn-text" hover-class="wx-press" bindtap="again">再录一件</button>
           <button wx:else class="wx-btn-text" hover-class="wx-press" bindtap="openArchive">查看详情页</button>
         </view>

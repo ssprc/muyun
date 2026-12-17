@@ -1,0 +1,20 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="更多" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-menu" aria-role="nav" aria-label="目录管理">
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="goFamilies" aria-role="button">系列管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="goProducts" aria-role="button">商品管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="goMaterials" aria-role="button">材质管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+      </view>
+
+      <view class="wx-menu" aria-role="nav" aria-label="设置">
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="pickTheme" aria-role="button">
+          界面风格<view class="wx-menu-right"><view class="wx-menu-value">{{theme === 'dark' ? '暗厅' : '浅色美术馆'}}</view><wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        </view>
+        <view class="wx-menu-row" hover-class="wx-press" bindtap="leave" aria-role="button">切回买家模式<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+      </view>
+    </view>
+  </view>
+  <workbar current="more" />
+</view>

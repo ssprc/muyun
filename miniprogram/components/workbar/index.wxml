@@ -1,0 +1,19 @@
+<view class="bar" style="padding-bottom: {{tabPad}}px;" aria-role="tablist" aria-label="商家导航">
+  <block wx:for="{{tabs}}" wx:key="key">
+    <view wx:if="{{item.plus}}" class="cell" bindtap="tap" data-key="{{item.key}}" aria-role="button" aria-label="新建档案">
+      <view class="fab" hover-class="press"><wicon name="plus" size="26" /></view>
+    </view>
+    <view
+      wx:else
+      class="item {{current === item.key ? 'is-on' : ''}}"
+      hover-class="press"
+      bindtap="tap"
+      data-key="{{item.key}}"
+      aria-role="tab"
+      aria-selected="{{current === item.key}}"
+    >
+      <wicon name="{{item.icon}}" size="24" />
+      <text class="text">{{item.text}}</text>
+    </view>
+  </block>
+</view>

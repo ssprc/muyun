@@ -4,12 +4,26 @@ const order = (id, query) =>
   wx.navigateTo({ url: `/pages/order/order?id=${id}${query ? `&${query}` : ""}` });
 const to = (url) => wx.navigateTo({ url });
 const tab = (url) => wx.switchTab({ url });
+const replace = (url) => wx.redirectTo({ url });
 
+// 商家模式：从「我的」进去用 navigateTo（系统返回就回到买家这边）；
+// 几个根页（工作台 / 订单 / 作品 / 更多）之间用 redirectTo 互切，栈一直是 [我的, 当前根页]。
+const WORK_ROOTS = {
+  home: "/pages/work/home/home",
+  orders: "/pages/work/orders/orders",
+  pieces: "/pages/work/pieces/pieces",
+  more: "/pages/work/more/more",
+};
+// 商家底栏按 key 切根页；不是根页的 key 不动
+const workTab = (key) => {
+  if (WORK_ROOTS[key]) wx.redirectTo({ url: WORK_ROOTS[key] });
+};
 module.exports = {
   detail,
   order,
   to,
   tab,
+  workTab,
   series: (id) => to(`/pages/series/series?id=${id}`),
   claim: () => to("/pages/claim/claim"),
   // state：unpaid / toShip / shipped / done，不带就是全部
@@ -23,8 +37,11 @@ module.exports = {
   pavilion: () => tab("/pages/pavilion/pavilion"),
   home: () => tab("/pages/home/home"),
   shop: () => tab("/pages/shop/shop"),
-  workOrders: () => to("/pages/work/orders/orders"),
-  workPieces: () => to("/pages/work/pieces/pieces"),
+  workHome: () => to(WORK_ROOTS.home),
+  // state：toShip / shipped / done / refund，不带就是待发货
+  workOrders: (state) => replace(`${WORK_ROOTS.orders}${state ? `?state=${state}` : ""}`),
+  workPieces: () => replace(WORK_ROOTS.pieces),
+  workMore: () => replace(WORK_ROOTS.more),
   workNew: (id) => to(`/pages/work/new/new${id ? `?id=${id}` : ""}`),
   // 商家的目录管理：系列、材质、商品
   workFamilies: () => to("/pages/work/families/families"),

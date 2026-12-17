@@ -1,4 +1,5 @@
-// 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。顶上是系列、商品、材质管理的入口。
+// 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。商家模式的一个根页，底栏是 workbar 组件；
+// 目录管理（系列、商品、材质）的入口在「更多」，新建档案是底栏中间的加号。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -52,21 +53,5 @@ createPage({
 
   edit(e) {
     go.workNew(e.currentTarget.dataset.id);
-  },
-
-  goNew() {
-    go.workNew("");
-  },
-
-  goFamilies() {
-    go.workFamilies();
-  },
-
-  goProducts() {
-    go.workProducts();
-  },
-
-  goMaterials() {
-    go.workMaterials();
   },
 });

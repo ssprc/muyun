@@ -15,13 +15,15 @@
     "pages/address/list/list",
     "pages/address/edit/edit",
     "pages/settings/profile",
+    "pages/work/home/home",
     "pages/work/orders/orders",
     "pages/work/pieces/pieces",
     "pages/work/new/new",
     "pages/work/products/products",
     "pages/work/product/product",
     "pages/work/families/families",
-    "pages/work/materials/materials"
+    "pages/work/materials/materials",
+    "pages/work/more/more"
   ],
   "window": {
     "navigationStyle": "custom",
@@ -45,7 +47,8 @@
     "nav": "/components/nav/index",
     "wicon": "/components/wicon/index",
     "wimg": "/components/wimg/index",
-    "piece-card": "/components/piece-card/index"
+    "piece-card": "/components/piece-card/index",
+    "workbar": "/components/workbar/index"
   },
   "sitemapLocation": "sitemap.json"
 }

@@ -1,0 +1,3 @@
+/* 和「我的」页菜单行右侧的值 + 箭头一样的排版 */
+.wx-menu-value { margin-right: 8px; color: var(--muted); font-size: 14px; }
+.wx-menu-right { display: flex; align-items: center; }
