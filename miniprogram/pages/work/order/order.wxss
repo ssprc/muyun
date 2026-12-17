@@ -1,0 +1,10 @@
+/* 商家 · 订单详情 */
+/* 待退款说明里的订单号：单独一行，照着去商户平台退 */
+.wx-order-no { margin-top: 8px; font-size: 16px; color: var(--ink); word-break: break-all; }
+.wx-order-no + .wx-caption { margin-top: 4px; }
+/* 规格表里订单号下面的「长按复制」 */
+.wx-dd .wx-caption { margin-top: 4px; }
+/* 这页不放底栏：发货按钮跟在内容后面 */
+.wx-order-act { margin: 32px 20px 0; }
+.wx-order-act .wx-btn { width: 100%; }
+.wx-ship-sheet .wx-btn { margin-top: 24px; }

@@ -43,6 +43,7 @@ global.wx = {
   setNavigationBarColor: record("setNavigationBarColor"),
   setBackgroundColor: record("setBackgroundColor"),
   requestPayment: record("requestPayment"),
+  setClipboardData: record("setClipboardData"),
   showModal: (arg) => {
     calls.push({ name: "showModal", arg });
     if (arg.success) arg.success(modalAnswer);
@@ -952,13 +953,83 @@ const restartApi = () => {
     p.onField(ev({ key: "trackingNo" }, { value: "SF 9" }));
     await p.saveShip();
     assert.strictEqual(lastCall("showToast").arg.title, "已发货");
-    // 待退款页签：列出的是那笔已收款、作品没锁上的订单，点开告诉商家去哪退
+    // 待退款页签：列出的是那笔已收款、作品没锁上的订单，点「查看」进详情页（退款说明和订单号都在那里）
     p.setFilter(ev({ key: "refund" }));
     assert.deepStrictEqual(p.data.list.map((o) => o._id), ["local-o3"]);
+    const modalsBefore = calls.filter((c) => c.name === "showModal").length;
     p.view(ev({ id: "local-o3" }));
-    const modal = lastCall("showModal").arg;
-    assert.ok(modal.content.includes("商户平台"), modal.content);
-    assert.ok(!modal.content.includes("13800002061"), "退款不需要收货信息");
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/order/order?id=local-o3", "点行、点「查看」都进商家订单详情页");
+    assert.strictEqual(calls.filter((c) => c.name === "showModal").length, modalsBefore, "不再弹 showModal");
+  });
+
+  await test("商家 · 订单详情：各状态文案、待退款不给收货信息、发货弹层保存后变待收货、长按复制订单号", async () => {
+    const fmt = require(path.join(MP, "utils", "format.js"));
+    const open = async (id) => {
+      const q = load("pages/work/order/order.js");
+      q.onLoad({ id });
+      q.onShow();
+      await until(() => q.data.order || q.data.missing);
+      return q;
+    };
+
+    // 待发货：金额、下单时间、收货信息都在；运费是 0 不单列，还没发货没有物流
+    const toShip = state().orders.find((o) => o.state === "toShip");
+    const p = await open(toShip._id);
+    assert.deepStrictEqual([p.data.head.title, p.data.showAddress, p.data.canShip, p.data.shipLabel], ["待发货", true, true, "发货"]);
+    assert.deepStrictEqual([p.data.order.no, p.data.amountText, p.data.freightText, p.data.placedText], [toShip.no, fmt.yuan(toShip.amountFen), "", fmt.dateTime(toShip.placedAt)]);
+    assert.strictEqual(p.data.shipText, "");
+    p.copyNo();
+    assert.strictEqual(lastCall("setClipboardData").arg.data, toShip.no, "长按订单号：复制的是完整订单号");
+
+    // 发货弹层：单号空着保存不了；填了保存，变成待收货、物流出现
+    p.openShip();
+    assert.deepStrictEqual([p.data.sheetVisible, p.data.form], [true, { carrier: "顺丰速运", trackingNo: "" }]);
+    p.onField(ev({ key: "trackingNo" }, { value: "  " }));
+    await p.saveShip();
+    assert.strictEqual(lastCall("showToast").arg.title, "请填写快递公司和单号");
+    assert.strictEqual(p.data.sheetVisible, true, "没保存成功弹层不关");
+    p.onField(ev({ key: "trackingNo" }, { value: "SF 3062 4471" }));
+    await p.saveShip();
+    assert.strictEqual(lastCall("showToast").arg.title, "已发货");
+    await until(() => p.data.order.state === "shipped");
+    assert.deepStrictEqual([p.data.head.title, p.data.canShip, p.data.shipLabel, p.data.shipText], ["待收货", true, "填单号", "顺丰速运　SF 3062 4471"], "保存后重拉详情：状态、按钮、物流都换了");
+    // 已发货的再点「填单号」：弹层带着原来的快递公司和单号
+    p.openShip();
+    assert.deepStrictEqual(p.data.form, { carrier: "顺丰速运", trackingNo: "SF 3062 4471" });
+    p.closeSheet();
+    await sleep(300);
+    assert.strictEqual(p.data.sheetVisible, false);
+
+    // 待退款：标「待退款」，不给收货信息，说明让商家去商户平台，完整订单号在页面上
+    const r = await open("local-o3");
+    assert.deepStrictEqual([r.data.head.title, r.data.showAddress, r.data.canShip], ["待退款", false, false]);
+    assert.ok(r.data.head.text.includes("商户平台"), r.data.head.text);
+    assert.strictEqual(r.data.order.no, state().orders.find((o) => o._id === "local-o3").no);
+
+    // 待付款、已关闭、已完成。演示里那笔待付款的在「我的订单」里已经取消掉了，这里现下一单
+    const onSale = state().pieces.find((x) => !x.owner && !x.orderId && x.onSale && x.priceFen > 0);
+    const { order: unpaid } = await api.call("createOrder", { pieceId: onSale._id, addressId: state().addresses[0]._id });
+    const u = await open(unpaid._id);
+    assert.deepStrictEqual([u.data.head.title, u.data.showAddress, u.data.canShip], ["待付款", true, false]);
+    await api.call("cancelOrder", { orderId: unpaid._id });
+    assert.strictEqual((await open("local-o2")).data.head.title, "已关闭");
+    const done = await open(orderId);
+    assert.deepStrictEqual([done.data.head.title, done.data.showAddress, done.data.canShip], ["已完成", true, false]);
+
+    // 以后新增了状态却没配文案：给一句提示，不让整页报错
+    const raw = state().orders.find((o) => o._id === "local-o3");
+    raw.state = "brandNew";
+    raw.refundDue = false;
+    await r.load();
+    assert.deepStrictEqual([r.data.head.title, r.data.missing, r.data.showAddress], ["处理中", "", true]);
+    raw.state = "closed";
+    raw.refundDue = true;
+
+    // 没有这笔订单：显示失败页；「回订单列表」在没有上一页时 redirectTo 到订单页
+    const missing = await open("nope");
+    assert.deepStrictEqual([missing.data.order, missing.data.missing !== ""], [null, true]);
+    missing.back();
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders");
   });
 
   await test("商家 · 订单管理：工作台带 state 进来，落在那个页签", async () => {

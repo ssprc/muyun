@@ -36,7 +36,8 @@
 | 入藏 | pages/claimed/claimed | 入藏成功 |
 | 认领藏品 | pages/claim/claim | 编号 + 认领码，或扫码 |
 | 商家 · 工作台 | pages/work/home/home | 进商家模式的落地页：待发货、待退款的数字（站内交易打开时），作品概况，最近三笔订单，常用入口。不放列表，点数字跳到对应页 |
-| 商家 · 订单 | pages/work/orders/orders | 待发货 / 待收货 / 已完成 / 待退款，发货和填单号；站内交易关着时底栏没有这一项 |
+| 商家 · 订单 | pages/work/orders/orders | 待发货 / 待收货 / 已完成 / 待退款，发货和填单号；点一行进订单详情页；站内交易关着时底栏没有这一项 |
+| 商家 · 订单详情 | pages/work/order/order | 完整订单号（长按复制）、状态、作品快照、金额、收货信息、物流；待发货 / 待收货在这里发货和填单号；待退款的不显示收货信息，只给去商户平台退款的说明和订单号 |
 | 商家 · 作品 | pages/work/pieces/pieces | 全部作品的状态和溯源码，点进去编辑档案；新建档案是底栏中间的加号 |
 | 商家 · 更多 | pages/work/more/more | 系列管理、商品管理、材质管理的入口，界面风格，切回买家模式 |
 | 商家 · 档案 | pages/work/new/new | 新建或编辑：选系列和商品，正面、反面各一张图（拍照或从相册选），选材质、生产日期、溯源码，AI 写简介，定价、上架 |
@@ -131,7 +132,7 @@
 6. 配置主理人 openid：
    - 临时把 `cloudfunctions/adminCheck/index.js` 里 `// openid: OPENID,` 的注释放开，重新部署；
    - 进入「我的」页（会调用 adminCheck），在云开发控制台「云函数 → adminCheck → 日志」里看到自己的 openid；
-   - 把 openid 填进 `adminCheck`、`getPiece`、`listPieces`、`createPiece`、`updatePiece`、`revokeClaim`、`catalog`、`listOrders`、`shipOrder`、`writeIntro` 十个函数顶部的 `ADMIN_OPENIDS`，重新部署，并把注释放回去。
+   - 把 openid 填进 `adminCheck`、`getPiece`、`getOrder`、`listPieces`、`createPiece`、`updatePiece`、`revokeClaim`、`catalog`、`listOrders`、`shipOrder`、`writeIntro` 十一个函数顶部的 `ADMIN_OPENIDS`，重新部署，并把注释放回去。
 7. 商家入口在「我的」页底部，只对主理人显示。`adminCheck` 第一次查到就记在本地（`utils/admin.js`），下次进来不用等云函数；真正的权限校验仍在各云函数里。
 
 ## 接入支付（云调用微信支付）

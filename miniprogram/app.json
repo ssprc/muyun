@@ -17,6 +17,7 @@
     "pages/settings/profile",
     "pages/work/home/home",
     "pages/work/orders/orders",
+    "pages/work/order/order",
     "pages/work/pieces/pieces",
     "pages/work/new/new",
     "pages/work/products/products",

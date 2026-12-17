@@ -740,9 +740,10 @@ function execute(name, data = {}) {
         orders: state.orders.filter((o) => o.user === LOCAL_USER).sort((a, b) => b.placedAt - a.placedAt).map(orderView),
       };
 
+    // 本地演示的当前用户既是买家也是商家（adminCheck 恒为 true），所以不校验 user，和 listOrders 一样任何订单都看得到
     case "getOrder": {
       const o = byId(state.orders, data.orderId);
-      if (!o || o.user !== LOCAL_USER) return fail("NOT_FOUND", "没有找到这笔订单");
+      if (!o) return fail("NOT_FOUND", "没有找到这笔订单");
       return { ok: true, order: orderView(o), logistics: clone(seeds.logistics) };
     }
 
