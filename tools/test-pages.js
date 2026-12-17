@@ -970,25 +970,63 @@ const restartApi = () => {
     assert.ok(p.data.list.every((o) => o.refundDue), "待退款页签里都是 refundDue 的单");
   });
 
-  await test("商家 · 工作台：作品概况的数字和入口；待办落到订单页签；根页之间用 redirectTo", async () => {
-    const { SELL_IN_APP } = require(path.join(MP, "utils", "config.js"));
+  await test("商家 · 工作台：作品概况、经营数字和入口；待办落到订单页签；根页之间用 redirectTo", async () => {
+    // 这一组连经营数字一起看，所以把站内交易的开关临时打开（和文件开头强制 USE_MOCK 是同一个办法），看完改回去。
+    // home.js 每次load() 都重新 require，utils/page.js 却一直在缓存里，要清一下它的缓存，sellInApp 才会跟着变
+    const config = require(path.join(MP, "utils", "config.js"));
+    const sellWas = config.SELL_IN_APP;
+    config.SELL_IN_APP = true;
+    delete require.cache[require.resolve(path.join(MP, "utils", "page.js"))];
+    // 经营数字要有付过款的单才算得出东西：跑整套时前面已经付过几笔（都是今天下的，也就是本月）；
+    // 单独跑这一组时演示数据里付过款的一笔都没有，补一笔
+    const DEALS = ["toShip", "shipped", "done"];
+    if (!state().orders.some((o) => DEALS.includes(o.state) && !o.refundDue)) {
+      const onSale = state().pieces.find((x) => !x.owner && !x.orderId && x.onSale && x.priceFen > 0);
+      const { order } = await api.call("createOrder", { pieceId: onSale._id, addressId: state().addresses[0]._id });
+      await api.call("payOrder", { orderId: order._id });
+    }
     const p = load("pages/work/home/home.js");
     assert.strictEqual(p.data.loaded, false, "数字回来之前不显示");
     p.onShow();
     await until(() => p.data.loaded);
+    config.SELL_IN_APP = sellWas;
+    delete require.cache[require.resolve(path.join(MP, "utils", "page.js"))];
+    assert.strictEqual(p.data.sellInApp, true, "开关交给了页面，模板据此显示待办、经营和最近订单");
     const { pieces } = await api.call("listPieces");
     const cnt = (k) => pieces.filter((x) => x.status === k).length;
     assert.deepStrictEqual(p.data.pieceCounts, { sale: cnt("sale"), pendingClaim: cnt("pendingClaim"), claimed: cnt("claimed"), total: pieces.length });
-    if (SELL_IN_APP) {
-      const { orders } = await api.call("listOrders");
-      const sorted = orders.slice().sort((a, b) => b.placedAt - a.placedAt);
-      assert.strictEqual(p.data.counts.toShip, sorted.filter((o) => o.state === "toShip").length);
-      assert.strictEqual(p.data.counts.refund, sorted.filter((o) => !!o.refundDue).length);
-      assert.deepStrictEqual(p.data.recent.map((o) => o._id), sorted.slice(0, 3).map((o) => o._id), "最近订单按下单时间倒序取三笔");
-      assert.strictEqual(p.data.recent[0].noShort, sorted[0].no.slice(-6));
-    } else {
-      assert.deepStrictEqual(p.data.recent, [], "展示模式没有订单，也就没有最近订单");
-    }
+    const { orders } = await api.call("listOrders");
+    const sorted = orders.slice().sort((a, b) => b.placedAt - a.placedAt);
+    assert.strictEqual(p.data.counts.toShip, sorted.filter((o) => o.state === "toShip").length);
+    assert.strictEqual(p.data.counts.refund, sorted.filter((o) => !!o.refundDue).length);
+    assert.deepStrictEqual(p.data.recent.map((o) => o._id), sorted.slice(0, 3).map((o) => o._id), "最近订单按下单时间倒序取三笔");
+    assert.strictEqual(p.data.recent[0].noShort, sorted[0].no.slice(-6));
+    // 经营数字：成交 = 付过款、不是待退款的单。演示数据里 local-o3 是收了钱要退回去的，不算
+    const deals = orders.filter((o) => DEALS.includes(o.state) && !o.refundDue);
+    assert.ok(deals.length >= 1, "到这一组时至少有一笔付过款的单");
+    assert.ok(!deals.some((o) => o._id === "local-o3"), "待退款的那单不算成交");
+    const fen = deals.reduce((s, o) => s + o.amountFen, 0);
+    const fmt = require(path.join(MP, "utils", "format.js"));
+    const now = new Date();
+    const thisMonth = deals.filter((o) => {
+      const t = new Date(o.placedAt);
+      return t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth();
+    });
+    assert.ok(thisMonth.length >= 1, "有本月的成交，本月数字才看得出算法");
+    const trade = p.data.trade;
+    assert.strictEqual(trade.ordersCount, deals.length);
+    assert.strictEqual(trade.revenueText, fmt.yuan(fen), "累计成交额：分加完再转元");
+    assert.strictEqual(trade.avgText, fmt.yuan(Math.floor(fen / deals.length)), "客单价：整分除法后再转元");
+    assert.strictEqual(trade.monthCount, thisMonth.length);
+    assert.strictEqual(trade.monthRevenueText, fmt.yuan(thisMonth.reduce((s, o) => s + o.amountFen, 0)));
+    assert.strictEqual(trade.days.length, 14, "柱状图 14 天");
+    assert.strictEqual(trade.days.reduce((s, n) => s + n, 0), deals.length, "这一组里的成交都是今天下的，14 天的桶装得下全部成交");
+    assert.strictEqual(trade.days[13], deals.length, "按日期升序，今天在最后一根");
+    assert.strictEqual(trade.daysTotal, deals.length);
+    assert.strictEqual(trade.bars.length, 14);
+    assert.strictEqual(trade.bars[13].today, true);
+    assert.strictEqual(trade.bars[13].h, 96, "今天是最大值，柱子顶到容器高");
+    assert.ok(trade.bars.slice(0, 13).every((b) => b.h === 0 && !b.today), "前面 13 天没有成交，柱高为 0");
     p.goTodo(ev({ state: "toShip" }));
     assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders?state=toShip", "待办卡片落到订单页的对应页签");
     p.goOrders();
@@ -1003,6 +1041,13 @@ const restartApi = () => {
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/families/families");
     p.goMaterials();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
+    // 开关关着（仓库现在的展示模式）：再进一次，不取订单，没有待办、最近订单和经营数字
+    if (!sellWas) {
+      const off = load("pages/work/home/home.js");
+      off.onShow();
+      await until(() => off.data.loaded);
+      assert.deepStrictEqual([off.data.sellInApp, off.data.recent, off.data.trade], [false, [], null], "展示模式没有订单，也就没有最近订单和经营数字");
+    }
   });
 
   await test("商家 · 新建档案：保存后「返回」回到底下的根页，不再压一层", async () => {

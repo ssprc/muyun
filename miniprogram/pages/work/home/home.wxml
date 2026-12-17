@@ -44,6 +44,35 @@
         </view>
       </view>
 
+      <!-- 经营：累计成交额、成交单数、客单价、本月成交，下面是最近 14 天每天的成交笔数。只看，不点 -->
+      <view wx:if="{{loaded && sellInApp}}" class="wx-sec">
+        <view class="wx-sec-h">
+          <view class="wx-label">经营</view>
+        </view>
+        <view class="wx-stats wx-trade-stats" aria-label="经营">
+          <view class="wx-stat" aria-label="累计成交额 {{trade.revenueText}} 元">
+            <view class="wx-stat-num">¥{{trade.revenueText}}</view>
+            <view class="wx-caption">累计成交额</view>
+          </view>
+          <view class="wx-stat" aria-label="成交 {{trade.ordersCount}} 单">
+            <view class="wx-stat-num">{{trade.ordersCount}}</view>
+            <view class="wx-caption">成交单数</view>
+          </view>
+          <view class="wx-stat" aria-label="客单价 {{trade.avgText}} 元">
+            <view class="wx-stat-num">¥{{trade.avgText}}</view>
+            <view class="wx-caption">客单价</view>
+          </view>
+          <view class="wx-stat" aria-label="本月成交 {{trade.monthCount}} 单，{{trade.monthRevenueText}} 元">
+            <view class="wx-stat-num">¥{{trade.monthRevenueText}}</view>
+            <view class="wx-caption">本月成交 {{trade.monthCount}} 单</view>
+          </view>
+        </view>
+        <view class="wx-chart" aria-role="img" aria-label="最近 14 天成交 {{trade.daysTotal}} 笔">
+          <view wx:for="{{trade.bars}}" wx:key="key" class="wx-chart-bar {{item.today ? 'is-today' : ''}}" style="height: {{item.h}}px;"></view>
+        </view>
+        <view class="wx-caption wx-chart-cap">最近 14 天成交 {{trade.daysTotal}} 笔</view>
+      </view>
+
       <!-- 最近几笔订单：只做提醒，列表和操作都在订单页 -->
       <view wx:if="{{loaded && sellInApp}}" class="wx-sec">
         <view class="wx-sec-h">

@@ -1,0 +1,16 @@
+/* 商家 · 工作台 */
+/* 「经营」区块里那组数字紧跟在标题后面，.wx-stats 自带的上留白是给页面顶上那组用的，这里不要 */
+.wx-trade-stats { padding-top: 0; }
+/* 最近 14 天的成交笔数：14 根柱子用 flex 均分宽度，贴着底线往上长，高度由脚本按最大值算好写在内联 style 里（px）。
+   底线画在容器的内阴影上，没有成交的那天柱高为 0，只露出底线 */
+.wx-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 96px;
+  margin: 24px 20px 0;
+  box-shadow: inset 0 -0.5px 0 var(--line);
+}
+.wx-chart-bar { flex: 1; background: var(--ink-2); }
+.wx-chart-bar.is-today { background: var(--accent); }
+.wx-chart-cap { display: block; margin: 8px 20px 0; }

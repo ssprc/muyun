@@ -8,10 +8,50 @@ const go = require("../../../utils/nav");
 
 const ORDER_TEXT = { unpaid: "待付款", toShip: "待发货", shipped: "待收货", done: "已完成", cancelled: "已关闭", closed: "已关闭" };
 const emptyCounts = () => ({ sale: 0, pendingClaim: 0, claimed: 0, total: 0 });
+// 成交 = 付过款、钱留下来的单。refundDue 的那单钱要退回去，不算
+const DEAL_STATES = ["toShip", "shipped", "done"];
+const CHART_DAYS = 14;
+const CHART_H = 96;
+
+// 经营数字：累计成交额、成交单数、客单价、本月成交，再加最近 14 天每天的成交笔数（按本地日期分桶，当天在最后）
+function tradeOf(orders) {
+  const deals = orders.filter((o) => DEAL_STATES.includes(o.state) && !o.refundDue);
+  const fen = deals.reduce((sum, o) => sum + o.amountFen, 0);
+  const now = new Date();
+  const dayKey = (t) => `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`;
+  // 从 13 天前到今天，一天一个桶。天数让 Date 自己减（会跨月、跨年），不按毫秒算，免得夏令时把一天算成 23 或 25 小时
+  const buckets = new Map();
+  for (let i = CHART_DAYS - 1; i >= 0; i--) buckets.set(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)), 0);
+  let monthCount = 0;
+  let monthFen = 0;
+  deals.forEach((o) => {
+    const t = new Date(o.placedAt);
+    const key = dayKey(t);
+    if (buckets.has(key)) buckets.set(key, buckets.get(key) + 1);
+    if (t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth()) {
+      monthCount += 1;
+      monthFen += o.amountFen;
+    }
+  });
+  const keys = [...buckets.keys()];
+  const days = [...buckets.values()];
+  const max = Math.max(...days);
+  return {
+    revenueText: fmt.yuan(fen),
+    ordersCount: deals.length,
+    avgText: deals.length ? fmt.yuan(Math.floor(fen / deals.length)) : "—",
+    monthCount,
+    monthRevenueText: fmt.yuan(monthFen),
+    days,
+    daysTotal: days.reduce((sum, n) => sum + n, 0),
+    // 柱高按最大值等比，单位 px；有成交的那天至少 4px，一根都看得见
+    bars: days.map((count, i) => ({ key: keys[i], h: count ? Math.max(4, Math.round((count / max) * CHART_H)) : 0, today: i === days.length - 1 })),
+  };
+}
 
 createPage({
   // loaded 之前不显示数字（否则先把 0 当真事摆出来）；第一次就失败时给失败态和重试
-  data: { loaded: false, netError: false, pieceCounts: emptyCounts(), counts: { toShip: 0, refund: 0 }, recent: [] },
+  data: { loaded: false, netError: false, pieceCounts: emptyCounts(), counts: { toShip: 0, refund: 0 }, recent: [], trade: null },
 
   onShow() {
     this.load();
@@ -31,6 +71,7 @@ createPage({
         patch.recent = orders.slice(0, 3).map((o) =>
           Object.assign({}, o, { amountText: fmt.yuan(o.amountFen), noShort: o.no.slice(-6), stateText: ORDER_TEXT[o.state] || o.state })
         );
+        patch.trade = tradeOf(orders);
       }
       this.setData(patch);
     } catch (e) {
