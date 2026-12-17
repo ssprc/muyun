@@ -37,15 +37,19 @@ body {
 #page-host { position: absolute; inset: 0; }
 /* Page root: fills the frame. `page {}` in WXSS targets this element. It scrolls like a
    real mini-program page (long content scrolls; `page { overflow: hidden }` in WXSS turns
-   that off, exactly like on a device). It is also the containing block of the page's
-   position:fixed nodes. */
+   that off, exactly like on a device). It is a stacking layer of its own, but NOT the
+   containing block of the page's position:fixed nodes — that is #frame, like the real window.
+   (A `contain` box that itself scrolls makes its fixed descendants scroll along with it,
+   which is not what a device does.) */
 .wx-page {
   position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; background: #fff; color: #000;
-  font-size: 16px; contain: layout paint; scrollbar-width: none; overscroll-behavior: contain;
+  font-size: 16px; isolation: isolate; scrollbar-width: none; overscroll-behavior: contain;
 }
 .wx-page::-webkit-scrollbar { display: none; width: 0; height: 0; }
-/* tab page under a native tab bar: the window is 84px shorter */
-.wx-page--tab { bottom: 84px; --wx-vh: 7.6px; --wx-vmax: 7.6px; }
+/* tab page under a native tab bar: the window is 84px shorter. There the page root stays the
+   containing block of fixed nodes, so they sit above the tab bar; a page like this that scrolls
+   natively would show them scrolling away with the content. */
+.wx-page--tab { bottom: 84px; contain: layout paint; --wx-vh: 7.6px; --wx-vmax: 7.6px; }
 .wx-tabbar { display: contents; } /* host of a custom tab bar component: no box of its own */
 .wx-page-error { position: absolute; inset: 0; margin: 0; padding: 56px 24px; box-sizing: border-box; background: #fff; color: #b3261e; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; white-space: pre-wrap; word-break: break-all; }
 .wx-page-error-title { font-size: 17px; font-weight: 600; margin-bottom: 16px; color: #1e1a16; }

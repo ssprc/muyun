@@ -5,7 +5,8 @@ const { SELL_IN_APP } = require("./config");
 
 /**
  * 页面工厂：把风格、布局尺寸和站内交易的开关（sellInApp）写进 data，每次 onShow 刷新（切了风格回到页面就生效），
- * 并设置状态栏文字颜色。opts.onImage 为 true 时状态栏固定白字。
+ * 并设置状态栏文字颜色。opts.onImage 为 true 时，每次进页面状态栏先设成白字（首图压顶的页面用）；
+ * 首页的首图会滑走，它在自己的 onShow 里按滚动位置再调 theme.applyBar 换色。
  * 用法：createPage({ data, onLoad, ... }, { onImage: true })
  */
 function createPage(config, opts = {}) {

@@ -1,5 +1,27 @@
 /* 首页 */
+/* 首图是通栏的，要顶到屏幕最上沿：这一页跟着系统一起滚（不在展柜里滚），招牌才能钉在顶上、按滚动距离渐隐 */
+.wx.wx-home { height: auto; min-height: 100%; overflow: visible; }
+.wx.wx-home .wx-clip { overflow: visible; }
+.wx.wx-home .wx-body { height: auto; overflow: visible; }
+
 .wx-mast { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 20px 0; }
+/* 浮在通栏首图上的招牌：钉在屏幕顶上，字用展柜上的浅色。透明度由页面脚本按滚动距离给（mastAlpha），向下滑时渐隐。
+   招牌这一条不挡点击，只有印章和字是实体：首图照常可以点，演示模式下长按它们重置演示数据 */
+.wx-mast-float {
+  position: fixed;
+  z-index: 6;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: 0 20px 8px;
+  color: var(--on-vitrine);
+  pointer-events: none;
+  transition: opacity var(--t-base) linear;
+}
+.wx-mast-float .wx-seal, .wx-mast-float .wx-wordmark, .wx-mast-float .wx-skel { pointer-events: auto; }
+/* 首图是深色的展柜，招牌占位的那一条字块用浅色才看得见（印章本来就是红的） */
+.wx-mast-float .wx-skel-mark { background: rgba(241, 201, 184, .18); }
+
 /* 印章：32 的红方块，里面再描一圈细线 */
 .wx-seal {
   position: relative;
@@ -32,15 +54,13 @@
 }
 .wx-wordmark { font-family: var(--font-display); font-size: 24px; line-height: 1; letter-spacing: .24em; }
 
-/* 轮播图：横向滚动，一屏一张 */
-.wx-carousel { position: relative; margin: 24px 20px 0; }
+/* 轮播图：横向滚动，一屏一张。通栏，左右和顶上都不留边；正方形，演示图也是正方形的，不裁切 */
+.wx-carousel { position: relative; }
 .wx-track { width: 100%; }
 .wx-track-in { display: flex; }
-.wx-slide { position: relative; flex: none; width: 100%; }
-.wx-slide .wx-img { aspect-ratio: 4 / 3; }
-/* 演示图是正方形的，从上方裁切，图片底部的标识留在画面里：裁切量交给 wimg 的 tall（133） */
-/* 图上的字压在底部的渐变上 */
-.wx-slide .wx-img::before {
+.wx-slide { position: relative; flex: none; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; background: var(--vitrine); }
+/* 底部压一层渐变，图上的字落在上面 */
+.wx-slide::before {
   content: "";
   position: absolute;
   right: 0;
@@ -50,7 +70,19 @@
   height: 56%;
   background: linear-gradient(to top, rgba(13, 11, 9, .78), rgba(13, 11, 9, 0));
 }
-.wx-slide-l { position: absolute; z-index: 2; left: 16px; right: 72px; bottom: 16px; color: var(--on-vitrine); }
+/* 顶上也压一层：状态栏的白字、胶囊按钮和浮在上面的招牌，碰到浅底的照片才看得清。高度跟着状态栏走（--hero-shade） */
+.wx-slide::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: var(--hero-shade);
+  background: linear-gradient(to bottom, rgba(13, 11, 9, .64), rgba(13, 11, 9, .52) 60%, rgba(13, 11, 9, 0));
+}
+/* 图上的字落在 20 的边距上，和页面里其他的字对齐 */
+.wx-slide-l { position: absolute; z-index: 2; left: 20px; right: 72px; bottom: 24px; color: var(--on-vitrine); }
 .wx-slide-l .wx-h2 { font-size: 20px; }
 .wx-slide-l .wx-small { margin-top: 4px; color: var(--on-vitrine); opacity: .86; }
 .wx-dots { display: flex; justify-content: center; gap: 6px; margin-top: 12px; }
@@ -61,9 +93,8 @@
 /* 首页的区块离轮播近一些 */
 .wx-sec.first { margin-top: 24px; }
 
-/* 加载骨架 */
+/* 加载骨架：展柜用现成的方块（.wx-skel-square，app.wxss） */
 .wx-skel-mark { width: 88px; height: 24px; margin-top: 2px; }
-.wx-skel-banner { aspect-ratio: 4 / 3; margin: 24px 20px 0; }
 .wx-skel-lines { margin: 16px 20px 0; }
 .wx-skel-card { width: 148px; margin: 40px 20px 0; }
 

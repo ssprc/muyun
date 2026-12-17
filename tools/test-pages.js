@@ -138,7 +138,7 @@ const restartApi = () => {
     assert.strictEqual(p.data.bannerIndex, 1);
     p.jumpBanner(ev({ index: 2 }));
     assert.strictEqual(p.data.bannerIndex, 2);
-    assert.strictEqual(p.data.trackLeft, 700);
+    assert.strictEqual(p.data.trackLeft, 780, "首图通栏，一张就是一屏宽（390）");
     p.openBanner(ev({ index: 0 }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/series/series?id=s-guibeizhu");
     p.openBanner(ev({ index: 1 }));
@@ -260,9 +260,62 @@ const restartApi = () => {
     assert.strictEqual(p.data.bannerIndex, 2);
     const before = p.data.banners;
     p.render({ banners: before, pieces: p.data.pieces });
-    assert.deepStrictEqual([p.data.bannerIndex, p.data.trackLeft], [2, 700], "还是那几张轮播，不拉回第一张");
+    assert.deepStrictEqual([p.data.bannerIndex, p.data.trackLeft], [2, 780], "还是那几张轮播，不拉回第一张");
     p.render({ banners: before.slice(0, 2), pieces: p.data.pieces });
     assert.deepStrictEqual([p.data.bannerIndex, p.data.trackLeft], [0, 0]);
+  });
+
+  await test("首页：招牌浮在通栏首图上，向下滑时渐隐；首图滑出状态栏后状态栏换回深色", async () => {
+    api.clearCache();
+    const p = load("pages/home/home.js");
+    const barColor = () => lastCall("setNavigationBarColor").arg.frontColor;
+    const barCalls = () => calls.filter((c) => c.name === "setNavigationBarColor").length;
+    p.onShow();
+    assert.deepStrictEqual([p.data.hero, p.data.mastAlpha, barColor()], [true, 1, "#ffffff"], "加载中先摆一个空的展柜，招牌浮在上面，状态栏白字");
+    await until(() => !p.data.loading);
+    assert.strictEqual(p.data.hero, true, "有轮播图就是首图");
+
+    p.onPageScroll({ scrollTop: 47 });
+    assert.strictEqual(p.data.mastAlpha, 0.5, "下滑一个状态栏的高度（47），招牌半透明");
+    p.onPageScroll({ scrollTop: 200 });
+    assert.strictEqual(p.data.mastAlpha, 0, "再往下滑，招牌看不见了");
+    assert.strictEqual(barColor(), "#ffffff", "首图还压在状态栏下面，还是白字");
+    p.onPageScroll({ scrollTop: 360 });
+    assert.strictEqual(barColor(), "#000000", "首图 390 高，滑出状态栏（390 - 47）以后换回深色");
+    p.onPageScroll({ scrollTop: 300 });
+    assert.strictEqual(barColor(), "#ffffff", "滑回来又是白字");
+
+    // 滚动的时候不一步步 setData：从顶滑到 400，透明度只按 20 级重画，颜色只换一次
+    p.onPageScroll({ scrollTop: 0 });
+    let paints = 0;
+    const realSetData = p.setData;
+    p.setData = function (patch, cb) {
+      paints += 1;
+      realSetData.call(this, patch, cb);
+    };
+    const colorsBefore = barCalls();
+    for (let top = 0; top <= 400; top += 4) p.onPageScroll({ scrollTop: top });
+    p.setData = realSetData;
+    assert.ok(paints <= 20, `透明度只按级数重画（${paints} 次）`);
+    assert.strictEqual(barCalls() - colorsBefore, 1, "颜色只在滑出首图的时候换一次");
+
+    // 切走再切回来：已经滑过首图，状态栏不要先白一下
+    p.onPageScroll({ scrollTop: 360 });
+    p.onShow();
+    await until(() => !p.data.loading);
+    assert.deepStrictEqual([p.data.mastAlpha, barColor()], [0, "#000000"], "回到页面时首图不在状态栏下面，还是深色");
+
+    // 没有轮播图：没有首图，招牌回到页面里
+    p.onPageScroll({ scrollTop: 0 });
+    p.render({ banners: [], pieces: p.data.pieces });
+    assert.deepStrictEqual([p.data.hero, p.data.mastAlpha, barColor()], [false, 1, "#000000"]);
+
+    // 读失败：同样没有首图
+    p.render({ banners: p.data.banners.concat([{ _id: "x", image: "" }]), pieces: [] });
+    p.read = () => Promise.reject(new Error("offline"));
+    await p.load();
+    assert.deepStrictEqual([p.data.netError, p.data.hero, barColor()], [true, false, "#000000"]);
+    api.clearCache();
   });
 
   await test("wimg：加载完才淡入；换图时新图叠在旧图上淡入，再交给底层", async () => {

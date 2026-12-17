@@ -129,6 +129,14 @@ throws `wx.xxx is not shimmed in the preview`.
   tag selectors is not emulated (here `button { … }` overrides the defaults, `.btn { … }` always did).
 * The **page root scrolls** like a real mini-program page (the brief said `overflow: hidden`, but
   long pages must scroll); `page { overflow: hidden }` in WXSS turns that off, as on a device.
+  `onPageScroll` / `onReachBottom` come from the page root's scroll events, coalesced with
+  `requestAnimationFrame`.
+* The page's `position: fixed` nodes are positioned against the phone frame — the real window —
+  so they stay put while the page root scrolls. The page root itself must not be their containing
+  block: a `contain` box that scrolls takes its fixed descendants along with it, which a device
+  does not do. Exception: a page under a native tab bar (`.wx-page--tab`), where the shorter
+  page root is the containing block so that a fixed footer sits above the tab bar; a page like
+  that scrolling natively would drag the footer along.
 * `<slot>` is a `display: contents` element: `>` and `:nth-child` selectors do not see across it.
   Only the default slot (no named slots / `multipleSlots`); slot fallback content is ignored.
 * Not supported: `<import>`, `<include>`, `<wxs>`, `virtualHost`, `externalClasses`, relations.
