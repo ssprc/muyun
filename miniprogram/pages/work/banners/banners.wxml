@@ -18,7 +18,7 @@
               <view class="wx-cover-label">{{uploading ? '上传中' : '拍照或从相册选'}}</view>
             </view>
           </view>
-          <view class="wx-help wx-caption">通栏显示，建议 1080×810（4:3）。点一下可以更换。</view>
+          <view class="wx-help wx-caption">首页通栏正方形显示，建议 1080×1080，底部会压标题。点一下可以更换。</view>
         </view>
 
         <view class="wx-field">
