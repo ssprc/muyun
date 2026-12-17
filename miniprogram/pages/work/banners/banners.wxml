@@ -1,0 +1,106 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="轮播图管理" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-pageintro">
+        <view class="wx-p">首页顶上的轮播图。排在前面的先出现，停用的不显示；点图可以跳到一个商品或一件作品。</view>
+      </view>
+
+      <view class="wx-form-section wx-addrow">
+        <view class="wx-field wx-field-first">
+          <view class="wx-flabel">图片</view>
+          <view class="wx-cover">
+            <view wx:if="{{form.image}}" class="wx-img" hover-class="wx-press" bindtap="pickImage" aria-role="button" aria-label="更换轮播图">
+              <wimg src="{{form.image}}" mode="aspectFill" />
+            </view>
+            <view wx:else class="wx-cover-add" hover-class="wx-press" bindtap="pickImage" aria-role="button" aria-label="添加轮播图">
+              <wicon name="plus" size="20" />
+              <view class="wx-cover-label">{{uploading ? '上传中' : '拍照或从相册选'}}</view>
+            </view>
+          </view>
+          <view class="wx-help wx-caption">通栏显示，建议 1080×810（4:3）。点一下可以更换。</view>
+        </view>
+
+        <view class="wx-field">
+          <view class="wx-flabel">标题</view>
+          <input class="wx-input" value="{{form.title}}" data-key="title" maxlength="20" placeholder="图上的一句大字，如：龟背竹杯垫" placeholder-class="wx-ph" bindinput="onField" aria-label="标题" />
+        </view>
+
+        <view class="wx-field">
+          <view class="wx-flabel">副标题</view>
+          <input class="wx-input" value="{{form.subtitle}}" data-key="subtitle" maxlength="30" placeholder="一句补充，如：一物一相，一件一档" placeholder-class="wx-ph" bindinput="onField" aria-label="副标题" />
+        </view>
+
+        <view class="wx-field">
+          <view class="wx-flabel">点击后跳转到</view>
+          <view class="wx-chips">
+            <button
+              wx:for="{{linkTypes}}"
+              wx:key="key"
+              class="wx-chip {{form.linkType === item.key ? 'is-on' : ''}}"
+              hover-class="wx-press"
+              bindtap="pickLinkType"
+              data-key="{{item.key}}"
+              aria-role="radio"
+              aria-checked="{{form.linkType === item.key}}"
+            >{{item.label}}</button>
+          </view>
+        </view>
+
+        <view wx:if="{{form.linkType !== 'none'}}" class="wx-field">
+          <view class="wx-flabel">{{form.linkType === 'series' ? '跳转到哪个商品' : '跳转到哪件作品'}}</view>
+          <picker range="{{targetNames}}" value="{{targetIndex}}" bindchange="onTarget" disabled="{{!targets.length}}">
+            <view class="wx-input wx-picker {{targetLabel ? '' : 'is-ph'}}">{{targetLabel || (form.linkType === 'series' ? '选择商品' : '选择作品')}}</view>
+          </picker>
+          <view wx:if="{{!targets.length}}" class="wx-help wx-caption">还没有可选的{{form.linkType === 'series' ? '商品' : '作品'}}。</view>
+        </view>
+
+        <view class="wx-field-row">
+          <view class="wx-flabel">在首页显示</view>
+          <view class="wx-switch {{form.enabled ? 'on' : ''}}" hover-class="none" bindtap="toggleEnabled" aria-role="switch" aria-checked="{{form.enabled}}">
+            <view class="wx-switch-track"></view>
+            <view class="wx-switch-knob"></view>
+          </view>
+        </view>
+
+        <view class="wx-addacts">
+          <button class="wx-btn wx-btn-primary {{busy || uploading ? 'is-disabled' : ''}}" hover-class="wx-hover" bindtap="save">{{form.id ? '保存修改' : '添加轮播图'}}</button>
+          <button wx:if="{{form.id}}" class="wx-btn-text" hover-class="wx-press" bindtap="cancelEdit">取消</button>
+        </view>
+      </view>
+
+      <block wx:if="{{list.length}}">
+        <view wx:for="{{list}}" wx:key="_id" class="wx-banner {{form.id === item._id ? 'is-editing' : ''}}">
+          <view class="wx-row">
+            <view class="wx-img"><wimg src="{{item.image}}" mode="aspectFill" /></view>
+            <view class="wx-row-l">
+              <view class="wx-small">{{item.title || '未命名'}}</view>
+              <view wx:if="{{item.subtitle}}" class="wx-caption">{{item.subtitle}}</view>
+              <view class="wx-caption">
+                <block wx:if="{{item.linkType === 'series'}}">商品 · {{item.linkName || '目标已删除'}}</block>
+                <block wx:elif="{{item.linkType === 'piece'}}">作品 · {{item.linkName || '目标已删除'}}</block>
+                <block wx:else>不跳转</block>
+              </view>
+            </view>
+            <view class="wx-switch {{item.enabled ? 'on' : ''}}" hover-class="none" bindtap="toggleRow" data-id="{{item._id}}" aria-role="switch" aria-checked="{{item.enabled}}" aria-label="{{item.title || '未命名'}}在首页显示">
+              <view class="wx-switch-track"></view>
+              <view class="wx-switch-knob"></view>
+            </view>
+          </view>
+          <view class="wx-row-actions">
+            <button class="wx-act {{index === 0 ? 'is-off' : ''}}" hover-class="wx-press" bindtap="move" data-id="{{item._id}}" data-step="-1" aria-label="上移{{item.title || '未命名'}}">上移</button>
+            <button class="wx-act {{index === list.length - 1 ? 'is-off' : ''}}" hover-class="wx-press" bindtap="move" data-id="{{item._id}}" data-step="1" aria-label="下移{{item.title || '未命名'}}">下移</button>
+            <button class="wx-act" hover-class="wx-press" bindtap="edit" data-id="{{item._id}}" aria-label="编辑{{item.title || '未命名'}}">改</button>
+            <button class="wx-act is-danger" hover-class="wx-press" bindtap="remove" data-id="{{item._id}}" aria-label="删除{{item.title || '未命名'}}">删除</button>
+          </view>
+        </view>
+      </block>
+
+      <view wx:elif="{{loaded}}" class="wx-empty">
+        <wicon name="gallery" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">还没有轮播图</view>
+        <view class="wx-p">在上面传一张图、填上文字，点「添加轮播图」。</view>
+      </view>
+    </view>
+  </view>
+</view>

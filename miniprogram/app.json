@@ -23,6 +23,7 @@
     "pages/work/product/product",
     "pages/work/families/families",
     "pages/work/materials/materials",
+    "pages/work/banners/banners",
     "pages/work/more/more"
   ],
   "window": {

@@ -161,6 +161,16 @@ function makeSdk() {
       if (!fileBuffers.has(fileID)) throw new Error(`cloud.downloadFile:fail file ${fileID} does not exist`);
       return { fileContent: fileBuffers.get(fileID) };
     },
+    // 删云存储里的文件：真实接口对不存在的文件不抛错，只在 fileList 里报 status -1
+    async deleteFile({ fileList }) {
+      const out = (fileList || []).map((fileID) => {
+        const p = String(fileID).replace(/^cloud:\/\/[^/]+\//, "");
+        if (!files.has(p)) return { fileID, status: -1, errmsg: "file not exist" };
+        files.delete(p);
+        return { fileID, status: 0 };
+      });
+      return { fileList: out };
+    },
     openapi: {
       phonenumber: {
         // 真实接口换号码失败时抛错；返回的字段名是驼峰的 phoneInfo.phoneNumber
@@ -525,7 +535,7 @@ const DAY = 24 * 3600 * 1000;
     const w = world();
     assert.strictEqual((await w.call("adminCheck")).isAdmin, false);
     assert.strictEqual((await w.call("adminCheck", {}, ADMIN)).isAdmin, true);
-    for (const [name, data] of [["listPieces", {}], ["createPiece", {}], ["updatePiece", { id: "p-0007", patch: {} }], ["revokeClaim", { id: "p-0001" }], ["listOrders", {}], ["shipOrder", { orderId: "x" }], ["writeIntro", {}], ["catalog", { action: "list" }], ["catalog", { action: "removeSeries", id: "s-chaze" }]]) {
+    for (const [name, data] of [["listPieces", {}], ["createPiece", {}], ["updatePiece", { id: "p-0007", patch: {} }], ["revokeClaim", { id: "p-0001" }], ["listOrders", {}], ["shipOrder", { orderId: "x" }], ["writeIntro", {}], ["catalog", { action: "list" }], ["catalog", { action: "removeSeries", id: "s-chaze" }], ["catalog", { action: "listBanners" }], ["catalog", { action: "removeBanner", id: "b-1" }]]) {
       await failsWith(w.call(name, data), "NO_AUTH");
     }
   });
@@ -637,6 +647,63 @@ const DAY = 24 * 3600 * 1000;
     const more = await w.call("catalog", { action: "list" }, ADMIN);
     assert.deepStrictEqual(more.series.map((s) => s.code), ["P1", "P3", "P2", "P4"], "避开了已经在用的 P1、P2");
     assert.strictEqual(new Set(more.series.map((s) => s.code)).size, 4, "几个商品的品类码没有重复");
+  });
+
+  await test("轮播图管理：列表按 sort 排并带跳转目标的名字；新建要传图、排到末尾；编辑换图时删旧图；排序、删除（连云存储里的图一起删）；首页只显示启用的", async () => {
+    const w = world();
+    // 种子里三张图的 linkId 是占位符，对不上任何商品或作品：名字是空的
+    const first = await w.call("catalog", { action: "listBanners" }, ADMIN);
+    assert.deepStrictEqual(first.banners.map((b) => [b._id, b.title, b.linkType, b.linkName]), [["b-1", "龟背竹杯垫", "series", ""], ["b-2", "双色 · No. 0007", "piece", ""], ["b-3", "茶则 · 一叶", "piece", ""]]);
+
+    // 校验：图必填；跳转类型只认三种；要跳转就得选一个真的存在的目标
+    const img = { image: "cloud://env-test/banners/1-1.jpg" };
+    await failsWith(w.call("catalog", { action: "saveBanner", title: "没有图" }, ADMIN), "INVALID");
+    await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "nope" }, ADMIN), "INVALID");
+    await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "piece" }, ADMIN), "INVALID");
+    await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "piece", linkId: "nope" }, ADMIN), "INVALID");
+    // 商品的 id 不是作品的 id
+    await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "series", linkId: "p-0007" }, ADMIN), "INVALID");
+
+    // 新建：排到末尾；停用的首页不显示，启用以后才出现
+    const { fileID } = await w.sdk.uploadFile({ cloudPath: "banners/1-1.jpg", fileContent: Buffer.alloc(10) });
+    const made = await w.call("catalog", { action: "saveBanner", image: fileID, title: "流金新到", subtitle: "金纹沿着叶缘流了一圈", linkType: "piece", linkId: "p-0008", enabled: false }, ADMIN);
+    const id = made.id;
+    assert.deepStrictEqual(made.banners.map((b) => [b.title, b.sort]), [["龟背竹杯垫", 1], ["双色 · No. 0007", 2], ["茶则 · 一叶", 3], ["流金新到", 4]]);
+    assert.deepStrictEqual([made.banners[3].linkName, made.banners[3].enabled], ["龟背竹杯垫 · 流金", false]);
+    const doc = () => w.sdk.__.doc("banners", id);
+    assert.deepStrictEqual([doc().image, doc().title, doc().subtitle, doc().linkType, doc().linkId, doc().enabled, typeof doc().createdAt], [fileID, "流金新到", "金纹沿着叶缘流了一圈", "piece", "p-0008", false, "number"]);
+    assert.deepStrictEqual((await w.call("getHome")).banners.map((b) => b._id), ["b-1", "b-2", "b-3"]);
+    await w.call("catalog", { action: "saveBanner", id, image: fileID, title: "流金新到", linkType: "piece", linkId: "p-0008", enabled: true }, ADMIN);
+    assert.strictEqual((await w.call("getHome")).banners.length, 4, "启用以后首页才显示");
+
+    // 编辑：改成跳商品，标题超长截到 20 字；没传 enabled 保持原样；目标不存在会被拦下，原来的不动
+    const renamed = await w.call("catalog", { action: "saveBanner", id, image: fileID, title: "一二三四五六七八九十一二三四五六七八九十廿一", linkType: "series", linkId: "s-guibeizhu" }, ADMIN);
+    assert.deepStrictEqual([doc().title, doc().subtitle, doc().linkType, doc().linkId, doc().enabled], ["一二三四五六七八九十一二三四五六七八九十", "", "series", "s-guibeizhu", true]);
+    assert.strictEqual(renamed.banners[3].linkName, "龟背竹杯垫");
+    await failsWith(w.call("catalog", { action: "saveBanner", id, image: fileID, linkType: "series", linkId: "nope" }, ADMIN), "INVALID");
+    assert.strictEqual(doc().linkId, "s-guibeizhu");
+    await failsWith(w.call("catalog", { action: "saveBanner", id: "nope", image: fileID }, ADMIN), "NOT_FOUND");
+
+    // 换图：旧图从云存储里删掉，新图还在；改成不跳转时 linkId 清掉
+    const { fileID: second } = await w.sdk.uploadFile({ cloudPath: "banners/2-2.jpg", fileContent: Buffer.alloc(10) });
+    await w.call("catalog", { action: "saveBanner", id, image: second, title: "流金新到", linkType: "none", linkId: "s-guibeizhu" }, ADMIN);
+    assert.deepStrictEqual([doc().image, doc().linkType, doc().linkId], [second, "none", ""]);
+    assert.deepStrictEqual([w.sdk.__.files.has("banners/1-1.jpg"), w.sdk.__.files.has("banners/2-2.jpg")], [false, true], "换图以后旧图删了");
+
+    // 排序：首页跟着这个顺序
+    const sorted = await w.call("catalog", { action: "sortBanners", ids: [id, "b-2", "b-1", "b-3"] }, ADMIN);
+    assert.deepStrictEqual(sorted.banners.map((b) => [b._id, b.sort]), [[id, 1], ["b-2", 2], ["b-1", 3], ["b-3", 4]]);
+    assert.deepStrictEqual((await w.call("getHome")).banners.map((b) => b._id), [id, "b-2", "b-1", "b-3"]);
+
+    // 删除：记录和云存储里的图一起没
+    await failsWith(w.call("catalog", { action: "removeBanner", id: "nope" }, ADMIN), "NOT_FOUND");
+    const removed = await w.call("catalog", { action: "removeBanner", id }, ADMIN);
+    assert.deepStrictEqual(removed.banners.map((b) => b._id), ["b-2", "b-1", "b-3"]);
+    assert.deepStrictEqual([doc(), w.sdk.__.files.has("banners/2-2.jpg")], [undefined, false], "记录删了，图也删了");
+    assert.strictEqual((await w.call("getHome")).banners.length, 3);
+    // 种子里的图不在云存储里（导入时只写了路径）：删记录不报错
+    await w.call("catalog", { action: "removeBanner", id: "b-3" }, ADMIN);
+    assert.strictEqual((await w.call("getHome")).banners.length, 2);
   });
 
   await test("溯源码：预览按「品类码-材质码-年月日-当天第几件」算；新建时没填就自动生成，手填的查格式和重复；编辑同理", async () => {

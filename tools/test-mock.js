@@ -141,6 +141,65 @@ const todayCode = () => {
     await failsWith(call("catalog", { action: "nope" }), "UNKNOWN");
   });
 
+  await test("商家：轮播图——列表按 sort 排并带跳转目标的名字；新建要传图、排到末尾；改、排序、删；首页只显示启用的，按这个顺序", async () => {
+    const banner = (id) => JSON.parse(JSON.stringify(store[mock.KEY].banners.find((b) => b._id === id)));
+    const first = await call("catalog", { action: "listBanners" });
+    assert.deepStrictEqual(
+      first.banners.map((b) => [b._id, b.title, b.linkType, b.linkId, b.linkName, b.enabled]),
+      [["b1", "龟背竹杯垫", "series", "s-guibeizhu", "龟背竹杯垫", true], ["b2", "双色 · No. 0007", "piece", "local-0007", "龟背竹杯垫 · 双色", true], ["b3", "茶则 · 一叶", "piece", "local-0005", "茶则 · 一叶", true]],
+    );
+    // 目标已经删了的，名字是空的
+    store[mock.KEY].banners[0].linkId = "nope";
+    assert.strictEqual((await call("catalog", { action: "listBanners" })).banners[0].linkName, "");
+    store[mock.KEY].banners[0].linkId = "s-guibeizhu";
+
+    // 新建：必须有图；跳转类型只认三种；要跳转就得选目标，目标要真的存在
+    await failsWith(call("catalog", { action: "saveBanner", title: "没有图" }), "INVALID");
+    await failsWith(call("catalog", { action: "saveBanner", image: "/images/leaf-duo.jpg", linkType: "nope" }), "INVALID");
+    await failsWith(call("catalog", { action: "saveBanner", image: "/images/leaf-duo.jpg", linkType: "piece" }), "INVALID");
+    await failsWith(call("catalog", { action: "saveBanner", image: "/images/leaf-duo.jpg", linkType: "piece", linkId: "nope" }), "INVALID");
+    // 商品的 id 不是作品的 id：拿作品的 id 当商品会被拦下
+    await failsWith(call("catalog", { action: "saveBanner", image: "/images/leaf-duo.jpg", linkType: "series", linkId: "local-0008" }), "INVALID");
+    const made = await call("catalog", { action: "saveBanner", image: "/images/leaf-amber.jpg", title: "流金新到", subtitle: "金纹沿着叶缘流了一圈", linkType: "piece", linkId: "local-0008", enabled: false });
+    const id = made.id;
+    assert.deepStrictEqual(
+      made.banners.map((b) => [b._id, b.sort]),
+      [["b1", 1], ["b2", 2], ["b3", 3], [id, 4]],
+      "新加的排到末尾"
+    );
+    assert.deepStrictEqual([made.banners[3].linkName, made.banners[3].enabled], ["龟背竹杯垫 · 流金", false]);
+    assert.deepStrictEqual([banner(id).image, banner(id).title, banner(id).subtitle, banner(id).linkId, typeof banner(id).createdAt], ["/images/leaf-amber.jpg", "流金新到", "金纹沿着叶缘流了一圈", "local-0008", "number"]);
+    // 停用的首页不显示；启用以后才出现，排在最后
+    assert.deepStrictEqual((await call("getHome")).banners.map((b) => b._id), ["b1", "b2", "b3"]);
+    await call("catalog", { action: "saveBanner", id, image: "/images/leaf-amber.jpg", title: "流金新到", subtitle: "", linkType: "piece", linkId: "local-0008", enabled: true });
+    assert.deepStrictEqual((await call("getHome")).banners.map((b) => b._id), ["b1", "b2", "b3", id]);
+
+    // 编辑：改成跳商品；标题超长被截到 20 字、副标题截到 30 字；没传 enabled 就保持原样
+    const edited = await call("catalog", { action: "saveBanner", id, image: "/images/leaf-amber.jpg", title: "一二三四五六七八九十一二三四五六七八九十廿一", subtitle: "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十壹", linkType: "series", linkId: "s-guibeizhu" });
+    assert.deepStrictEqual([banner(id).title, banner(id).subtitle.length, banner(id).linkType, banner(id).linkId, banner(id).enabled], ["一二三四五六七八九十一二三四五六七八九十", 30, "series", "s-guibeizhu", true]);
+    assert.deepStrictEqual([edited.banners[3].linkName, edited.banners[3].sort], ["龟背竹杯垫", 4]);
+    await failsWith(call("catalog", { action: "saveBanner", id: "nope", image: "/images/leaf-amber.jpg" }), "NOT_FOUND");
+    // 改成不存在的目标会被拦下，原来的不动
+    await failsWith(call("catalog", { action: "saveBanner", id, image: "/images/leaf-amber.jpg", linkType: "series", linkId: "nope" }), "INVALID");
+    assert.strictEqual(banner(id).linkId, "s-guibeizhu");
+    // 改成不跳转：linkId 清掉
+    await call("catalog", { action: "saveBanner", id, image: "/images/leaf-amber.jpg", title: "流金新到", linkType: "none", linkId: "s-guibeizhu" });
+    assert.deepStrictEqual([banner(id).linkType, banner(id).linkId, banner(id).enabled, banner(id).subtitle], ["none", "", true, ""], "没传 enabled 保持原样，没传副标题就是空");
+
+    // 排序：整个顺序一起交上去，首页跟着变
+    const sorted = await call("catalog", { action: "sortBanners", ids: [id, "b2", "b1", "b3"] });
+    assert.deepStrictEqual(sorted.banners.map((b) => [b._id, b.sort]), [[id, 1], ["b2", 2], ["b1", 3], ["b3", 4]]);
+    assert.deepStrictEqual((await call("getHome")).banners.map((b) => b._id), [id, "b2", "b1", "b3"]);
+
+    // 删除
+    await failsWith(call("catalog", { action: "removeBanner", id: "nope" }), "NOT_FOUND");
+    const removed = await call("catalog", { action: "removeBanner", id });
+    assert.deepStrictEqual(removed.banners.map((b) => b._id), ["b2", "b1", "b3"]);
+    assert.ok(!store[mock.KEY].banners.some((b) => b._id === id));
+    assert.strictEqual((await call("getHome")).banners.length, 3);
+    await call("catalog", { action: "sortBanners", ids: ["b1", "b2", "b3"] });
+  });
+
   await test("作品详情：带系列、收藏状态、同系列", async () => {
     const r = await call("getPiece", { id: "local-0007" });
     assert.strictEqual(r.piece.status, "sale");
