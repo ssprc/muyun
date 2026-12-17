@@ -1,0 +1,6 @@
+/* 商家 · 材质管理 */
+.wx-addrow { margin-top: 16px; }
+/* 材质码短，输入框不用占满 */
+.wx-code { flex: none; width: 96px; }
+.wx-addacts { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+.wx-row-l .wx-small { margin-top: 0; }

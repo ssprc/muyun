@@ -1,4 +1,4 @@
-// 一次性的初始化：建 8 个集合、把演示图片传到云存储、写入演示数据。内容和本地演示是同一批。
+// 一次性的初始化：建 10 个集合、把演示图片传到云存储、写入演示数据。内容和本地演示是同一批。
 // 由 tools/cloud-init/build.js 打包，用开发者工具的命令行部署；跑过之后可以在云开发控制台里删掉。
 // 口令不对就什么都不做：小程序端也能调到这个函数，不能让它成为往数据库里写东西的入口。
 const cloud = require("wx-server-sdk");
@@ -10,7 +10,7 @@ const seed = require("./seed");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-const COLLECTIONS = ["series", "pieces", "banners", "users", "addresses", "favorites", "orders", "counters"];
+const COLLECTIONS = ["families", "materials", "series", "pieces", "banners", "users", "addresses", "favorites", "orders", "counters"];
 const pad = (n) => String(n).padStart(2, "0");
 
 async function ensureCollections(report) {
@@ -41,8 +41,21 @@ async function upload(cloudPath, file) {
 // 云函数有可能在传图中途超时，重跑会接着做完
 exports.main = async (event = {}) => {
   if (!token.VALUE || event.token !== token.VALUE) return { ok: false, msg: "口令不对" };
-  const report = { collections: {}, series: 0, pieces: [], banners: [], uploaded: 0 };
+  const report = { collections: {}, families: 0, materials: 0, series: 0, pieces: [], banners: [], uploaded: 0 };
   await ensureCollections(report);
+
+  // 系列和材质写在商品前面：商品的 familyId、材质码要对应得上
+  for (const f of seed.families) {
+    if (await exists("families", f._id)) continue;
+    await db.collection("families").doc(f._id).set({ data: f.doc });
+    report.families += 1;
+  }
+
+  for (const m of seed.materials) {
+    if (await exists("materials", m._id)) continue;
+    await db.collection("materials").doc(m._id).set({ data: m.doc });
+    report.materials += 1;
+  }
 
   for (const s of seed.series) {
     if (await exists("series", s._id)) continue;

@@ -1,11 +1,11 @@
 <view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
   <block wx:if="{{notFound}}">
-    <nav back title="系列" />
+    <nav back title="商品" />
     <view class="wx-clip">
       <view class="wx-body">
         <view class="wx-fail">
           <wicon name="alert" size="40" class="wx-fail-ic" />
-          <view class="wx-h2">没有找到这个系列</view>
+          <view class="wx-h2">没有找到这个商品</view>
           <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goShop">去看看别的</button>
         </view>
       </view>
@@ -16,28 +16,69 @@
     <nav back title="{{series.name}}" />
     <view class="wx-clip">
       <view class="wx-body">
-        <view class="wx-img wx-series-cover"><image src="{{series.cover}}" mode="aspectFill" /></view>
+        <view wx:if="{{series.cover}}" class="wx-img wx-series-cover"><wimg src="{{series.cover}}" mode="aspectFill" tall="{{133}}" /></view>
 
         <view class="wx-plate wx-series-plate">
-          <view class="wx-no">{{series.family}}</view>
+          <view wx:if="{{series.familyName}}" class="wx-no">{{series.familyName}}</view>
           <view class="wx-h1">{{series.name}}</view>
           <view class="wx-lead">{{series.intro}}</view>
+          <view wx:if="{{series.custom}}" class="wx-small wx-custom">可定制：{{series.customText}}</view>
           <view class="wx-p wx-series-story">{{series.story}}</view>
         </view>
 
         <view class="wx-sec">
-          <view class="wx-sec-h">
-            <view class="wx-label">这个系列的作品</view>
-            <view class="wx-caption wx-num">{{pieces.length}} 件</view>
+          <!-- 材质筛选：有两种以上的材质时才出现 -->
+          <scroll-view wx:if="{{materials.length > 1}}" class="wx-filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+            <view class="wx-filter wx-filter-tabs" aria-role="tablist" aria-label="按材质筛选">
+              <button
+                class="wx-ftab {{!material ? 'is-on' : ''}}"
+                hover-class="wx-press"
+                bindtap="setMaterial"
+                data-name=""
+                aria-role="tab"
+                aria-selected="{{!material}}"
+              >全部 {{pieces.length}}</button>
+              <button
+                wx:for="{{materials}}"
+                wx:key="name"
+                class="wx-ftab {{material === item.name ? 'is-on' : ''}}"
+                hover-class="wx-press"
+                bindtap="setMaterial"
+                data-name="{{item.name}}"
+                aria-role="tab"
+                aria-selected="{{material === item.name}}"
+              >{{item.name}} {{item.count}}</button>
+            </view>
+          </scroll-view>
+
+          <view class="wx-sec-h {{materials.length > 1 ? 'wx-sec-h-tabs' : ''}}">
+            <view class="wx-label">{{material || '全部单件'}}</view>
+            <view class="wx-caption wx-num">{{visible.length}} 件</view>
           </view>
           <view class="wx-grid">
-            <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
+            <piece-card wx:for="{{visible}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
           </view>
         </view>
 
         <view class="wx-note">
           <wicon name="seal" size="20" class="wx-note-ic" />
           <view class="wx-small">每一件都是独一件，{{sellInApp ? '在售的可以直接下单，' : ''}}入藏后不再出售。</view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 加载中：先摆一张空封面和一张空展签 -->
+  <block wx:else>
+    <nav back title="商品" />
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-skel-cover"></view>
+        <view class="wx-plate">
+          <view class="wx-skel wx-skel-line sm w40"></view>
+          <view class="wx-skel wx-skel-title"></view>
+          <view class="wx-skel wx-skel-line"></view>
+          <view class="wx-skel wx-skel-line w60"></view>
         </view>
       </view>
     </view>

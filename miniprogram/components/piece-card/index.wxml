@@ -1,5 +1,5 @@
 <view wx:if="{{piece}}" class="wx-card" hover-class="wx-press" bindtap="open">
-  <view class="wx-img"><image src="{{piece.image}}" mode="aspectFill" lazy-load /></view>
+  <view class="wx-img"><wimg src="{{piece.image}}" mode="aspectFill" lazy /></view>
   <view class="wx-card-l">
     <view class="wx-no">No. {{piece.no}}</view>
     <view class="wx-small">{{piece.name}}</view>

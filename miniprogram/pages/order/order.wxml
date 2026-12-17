@@ -29,7 +29,7 @@
         </view>
 
         <view class="wx-row is-total" hover-class="wx-press" bindtap="openDetail">
-          <view class="wx-img"><image src="{{order.piece.image}}" mode="aspectFill" /></view>
+          <view class="wx-img"><wimg src="{{order.piece.image}}" mode="aspectFill" /></view>
           <view class="wx-row-l">
             <view class="wx-no">No. {{order.piece.no}}</view>
             <view class="wx-small">{{order.piece.name}}</view>

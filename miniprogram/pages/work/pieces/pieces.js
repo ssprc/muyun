@@ -1,4 +1,4 @@
-// 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。
+// 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。顶上是系列、商品、材质管理的入口。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -56,5 +56,17 @@ createPage({
 
   goNew() {
     go.workNew("");
+  },
+
+  goFamilies() {
+    go.workFamilies();
+  },
+
+  goProducts() {
+    go.workProducts();
+  },
+
+  goMaterials() {
+    go.workMaterials();
   },
 });

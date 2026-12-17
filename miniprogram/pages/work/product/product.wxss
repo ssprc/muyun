@@ -1,0 +1,18 @@
+/* 商家 · 新建 / 编辑商品 */
+/* 封面：半宽的正方形，点一下更换 */
+.wx-cover { width: 50%; }
+.wx-cover .wx-img { aspect-ratio: 1 / 1; }
+.wx-cover-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  /* 虚线只能用 border 画，而且不能用 0.5px：iOS 的内核会把那么细的虚线画得几乎看不见 */
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 12px;
+}
+.wx-cover-label { margin-top: 4px; color: var(--muted); }
+.wx-field .wx-help .wx-btn-text { margin-left: 4px; }
+.wx-remove-note { margin-top: 32px; }

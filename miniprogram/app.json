@@ -17,7 +17,11 @@
     "pages/settings/profile",
     "pages/work/orders/orders",
     "pages/work/pieces/pieces",
-    "pages/work/new/new"
+    "pages/work/new/new",
+    "pages/work/products/products",
+    "pages/work/product/product",
+    "pages/work/families/families",
+    "pages/work/materials/materials"
   ],
   "window": {
     "navigationStyle": "custom",
@@ -40,6 +44,7 @@
   "usingComponents": {
     "nav": "/components/nav/index",
     "wicon": "/components/wicon/index",
+    "wimg": "/components/wimg/index",
     "piece-card": "/components/piece-card/index"
   },
   "sitemapLocation": "sitemap.json"

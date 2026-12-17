@@ -12,7 +12,7 @@
             </view>
             <view class="wx-p wx-addr-text">{{item.region[0]}} {{item.region[1]}} {{item.region[2]}} {{item.detail}}</view>
           </view>
-          <button class="wx-btn-text" hover-class="none" catchtap="edit" data-id="{{item._id}}">编辑</button>
+          <button class="wx-btn-text" hover-class="wx-press" catchtap="edit" data-id="{{item._id}}">编辑</button>
         </view>
       </block>
 

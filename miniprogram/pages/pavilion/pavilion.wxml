@@ -1,6 +1,6 @@
 <view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px; --tab-h: {{tabHeight}}px;">
-  <!-- 空馆时不显示标题，只留一句话 -->
-  <nav title="{{pieces.length ? '我的展馆' : ''}}" />
+  <!-- 空馆时不显示标题，只留一句话。加载时先按有内容的样子摆，读出来是空的再换 -->
+  <nav title="{{loading || pieces.length ? '我的展馆' : ''}}" />
   <view class="wx-clip">
     <view class="wx-body">
       <view wx:if="{{!loading && !pieces.length}}" class="wx-empty">
@@ -8,16 +8,27 @@
         <view class="wx-h2">你的展馆还空着</view>
         <view class="wx-p">{{sellInApp ? '在展厅买入的作品，确认收货后会自动入藏。' : ''}}线下买的，用档案卡上的编号认领。</view>
         <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goClaim">认领藏品</button>
-        <button class="wx-btn-text" hover-class="none" bindtap="goHome">去逛逛</button>
+        <button class="wx-btn-text" hover-class="wx-press" bindtap="goHome">去逛逛</button>
       </view>
 
       <block wx:if="{{pieces.length}}">
-        <view class="wx-pavilion-sum wx-caption">已入藏 {{pieces.length}} 件，每件都有一份档案。</view>
-        <view class="wx-grid wx-pavilion-grid">
+        <view class="wx-pavilion-sum wx-caption wx-fade-in">已入藏 {{pieces.length}} 件，每件都有一份档案。</view>
+        <view class="wx-grid wx-pavilion-grid wx-fade-in">
           <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
         </view>
-        <view class="wx-pavilion-more">
+        <view class="wx-pavilion-more wx-fade-in">
           <button class="wx-btn wx-btn-quiet wx-btn-block" hover-class="wx-hover" bindtap="goClaim"><wicon name="scan" size="20" />认领藏品</button>
+        </view>
+      </block>
+
+      <!-- 加载中：按有内容的样子摆，一行小字加四个卡片的骨架 -->
+      <block wx:elif="{{loading}}">
+        <view class="wx-skel wx-skel-line sm w40 wx-pavilion-sum"></view>
+        <view class="wx-grid wx-pavilion-grid" aria-label="加载中">
+          <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="wx-card">
+            <view class="wx-skel wx-skel-img"></view>
+            <view class="wx-card-l"><view class="wx-skel wx-skel-line w60"></view></view>
+          </view>
         </view>
       </block>
     </view>

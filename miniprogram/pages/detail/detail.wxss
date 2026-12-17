@@ -1,12 +1,12 @@
 /* 作品详情 */
-/* 首图从上方裁切（图片底部的标识留在画面里）：图框 115% 高、贴底 */
+/* 首图从上方裁切（图片底部的标识留在画面里）：裁切量交给 wimg 的 tall（115） */
 .wx-hero-full { position: relative; width: 100%; aspect-ratio: 390 / 340; overflow: hidden; background: var(--vitrine); }
-.wx-hero-full image { position: absolute; left: 0; bottom: 0; width: 100%; height: 115%; }
 
 .wx-thumbs { display: flex; gap: 12px; padding: 16px 20px 0; }
-/* 选中的缩略图：外面的环从 0.5px 变成 1px。环用阴影画，不占位置，缩略图不会跳 */
-.wx-thumb { width: 56px; height: 56px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--line); background: var(--vitrine); }
-.wx-thumb image { display: block; width: 100%; height: 100%; }
+/* 缩略图下面写明现在看的是正面还是反面 */
+.wx-thumbs-label { padding: 8px 20px 0; }
+/* 选中的缩略图：外面的环从 0.5px 变成 1px。环用阴影画，不占位置，缩略图不会跳；换的时候 150ms 过去 */
+.wx-thumb { width: 56px; height: 56px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--line); background: var(--vitrine); transition: box-shadow var(--t-base) var(--ease), opacity var(--t-fast) var(--ease); }
 .wx-thumb.is-on { box-shadow: 0 0 0 1px var(--ink); }
 
 .wx-series-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; margin-top: 4px; margin-left: -4px; padding: 0 4px; font-size: 14px; font-weight: 500; color: var(--accent); }

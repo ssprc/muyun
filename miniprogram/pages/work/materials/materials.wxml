@@ -1,0 +1,40 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="材质管理" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-pageintro">
+        <view class="wx-p">录作品时从这里选材质。材质码进溯源码的第二段，比如大红酸枝用 DHS。</view>
+      </view>
+
+      <view class="wx-form-section wx-addrow">
+        <view class="wx-inline">
+          <input class="wx-input" value="{{form.name}}" data-key="name" maxlength="12" placeholder="材质名称，如：大红酸枝" placeholder-class="wx-ph" bindinput="onField" aria-label="材质名称" />
+          <input class="wx-input wx-code wx-num" value="{{form.code}}" bindinput="onCode" maxlength="4" placeholder="材质码" placeholder-class="wx-ph" bindconfirm="save" confirm-type="done" aria-label="材质码" />
+        </view>
+        <view class="wx-addacts">
+          <button class="wx-btn wx-btn-primary {{busy ? 'is-disabled' : ''}}" hover-class="wx-hover" bindtap="save">{{form.id ? '保存修改' : '添加材质'}}</button>
+          <button wx:if="{{form.id}}" class="wx-btn-text" hover-class="wx-press" bindtap="cancelEdit">取消</button>
+        </view>
+      </view>
+
+      <block wx:if="{{list.length}}">
+        <view wx:for="{{list}}" wx:key="_id" class="wx-row">
+          <view class="wx-row-l">
+            <view class="wx-small">{{item.name}}</view>
+            <view class="wx-caption wx-num">{{item.code}} · {{item.pieceCount}} 件作品{{item.customCount ? ' · 可定制' : ''}}</view>
+          </view>
+          <view class="wx-row-acts">
+            <button class="wx-act" hover-class="wx-press" bindtap="edit" data-id="{{item._id}}" aria-label="修改{{item.name}}">改</button>
+            <button wx:if="{{!item.pieceCount && !item.customCount}}" class="wx-act is-danger" hover-class="wx-press" bindtap="remove" data-id="{{item._id}}" aria-label="删除{{item.name}}">删除</button>
+          </view>
+        </view>
+      </block>
+
+      <view wx:elif="{{loaded}}" class="wx-empty">
+        <wicon name="box" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">还没有材质</view>
+        <view class="wx-p">在上面填名称和材质码，点「添加材质」。</view>
+      </view>
+    </view>
+  </view>
+</view>

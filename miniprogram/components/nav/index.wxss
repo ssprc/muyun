@@ -20,6 +20,7 @@
   height: 44px;
   border-radius: 999px;
   color: var(--ink);
+  transition: opacity var(--t-fast) var(--ease);
 }
 .wx-float-nav { position: absolute; z-index: 6; left: 16px; }
 .wx-back.on-image {

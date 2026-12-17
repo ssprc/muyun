@@ -1,0 +1,48 @@
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="系列管理" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-pageintro">
+        <view class="wx-p">系列是商品页顶部的切换，比如「红木×文玩」。一个系列下放着若干商品。</view>
+      </view>
+
+      <view class="wx-form-section wx-addrow">
+        <view class="wx-inline">
+          <input
+            class="wx-input"
+            value="{{name}}"
+            bindinput="onName"
+            bindconfirm="add"
+            confirm-type="done"
+            maxlength="20"
+            placeholder="新系列的名称，如：红木×文玩"
+            placeholder-class="wx-ph"
+            aria-label="新系列的名称"
+          />
+          <button class="wx-btn wx-btn-primary {{busy ? 'is-disabled' : ''}}" hover-class="wx-hover" bindtap="add">添加</button>
+        </view>
+      </view>
+
+      <block wx:if="{{list.length}}">
+        <view wx:for="{{list}}" wx:key="_id" class="wx-row">
+          <view class="wx-row-l">
+            <view class="wx-small">{{item.name}}</view>
+            <view class="wx-caption">{{item.productCount}} 个商品</view>
+          </view>
+          <view class="wx-row-acts">
+            <button class="wx-act {{index === 0 ? 'is-off' : ''}}" hover-class="wx-press" bindtap="move" data-id="{{item._id}}" data-step="-1" aria-label="上移{{item.name}}">上移</button>
+            <button class="wx-act {{index === list.length - 1 ? 'is-off' : ''}}" hover-class="wx-press" bindtap="move" data-id="{{item._id}}" data-step="1" aria-label="下移{{item.name}}">下移</button>
+            <button class="wx-act" hover-class="wx-press" bindtap="rename" data-id="{{item._id}}" aria-label="给{{item.name}}改名">改名</button>
+            <button wx:if="{{!item.productCount}}" class="wx-act is-danger" hover-class="wx-press" bindtap="remove" data-id="{{item._id}}" aria-label="删除{{item.name}}">删除</button>
+          </view>
+        </view>
+      </block>
+
+      <view wx:elif="{{loaded}}" class="wx-empty">
+        <wicon name="grid" size="56" class="wx-empty-ic" />
+        <view class="wx-h2">还没有系列</view>
+        <view class="wx-p">在上面填一个名称，点「添加」。</view>
+      </view>
+    </view>
+  </view>
+</view>

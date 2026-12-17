@@ -26,4 +26,9 @@ module.exports = {
   workOrders: () => to("/pages/work/orders/orders"),
   workPieces: () => to("/pages/work/pieces/pieces"),
   workNew: (id) => to(`/pages/work/new/new${id ? `?id=${id}` : ""}`),
+  // 商家的目录管理：系列、材质、商品
+  workFamilies: () => to("/pages/work/families/families"),
+  workMaterials: () => to("/pages/work/materials/materials"),
+  workProducts: () => to("/pages/work/products/products"),
+  workProduct: (id) => to(`/pages/work/product/product${id ? `?id=${id}` : ""}`),
 };

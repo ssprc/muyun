@@ -71,7 +71,12 @@ function dataFields(src) {
         continue;
       }
       if (c === '"' || c === "'" || c === "`") quote = c;
-      else if (c === "{" || c === "[" || c === "(") depth++;
+      // 行注释不算内容：对象字面量里常在字段前面写一行说明，注释里的引号、括号不能当真
+      else if (c === "/" && src[i + 1] === "/") {
+        const nl = src.indexOf("\n", i);
+        i = nl < 0 ? src.length : nl;
+        continue;
+      } else if (c === "{" || c === "[" || c === "(") depth++;
       else if (c === ")" || c === "]") depth--;
       else if (c === "}") {
         depth--;
@@ -94,10 +99,15 @@ function dataFields(src) {
         continue;
       }
       if (c === '"' || c === "'" || c === "`") quote = c;
-      else if (c === "{" || c === "[" || c === "(") depth++;
+      else if (c === "/" && block[i + 1] === "/") {
+        // 同上：说明字段的那行注释划掉，不然紧跟在它后面的字段名会认不出来
+        const nl = block.indexOf("\n", i);
+        i = nl < 0 ? block.length : nl - 1;
+        continue;
+      } else if (c === "{" || c === "[" || c === "(") depth++;
       else if (c === "}" || c === "]" || c === ")") depth--;
       else if (depth === 0 && (c === "," || c === undefined)) {
-        const seg = block.slice(lineStart, i).trim();
+        const seg = block.slice(lineStart, i).replace(/\/\/[^\n]*/g, "").trim();
         const km = /^(?:(\[[^\]]*\])|([A-Za-z_$][\w$]*)|"([^"]+)"|'([^']+)')\s*:/.exec(seg);
         if (km) keys.push((km[1] || km[2] || km[3] || km[4]).replace(/^[\[\]"']+|[\]\]"']+$/g, "").split(/[.\[]/)[0]);
         lineStart = i + 1;

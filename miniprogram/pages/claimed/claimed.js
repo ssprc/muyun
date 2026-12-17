@@ -1,10 +1,9 @@
 // 入藏成功：订单确认收货（via=order）或凭档案卡认领（via=claim）之后来这里。
-const { call } = require("../../utils/api");
 const { createPage } = require("../../utils/page");
 const go = require("../../utils/nav");
 
 createPage({
-  data: { piece: null, via: "order" },
+  data: { piece: null, missing: false, via: "order" },
 
   onLoad(options) {
     this.id = options.id;
@@ -17,10 +16,10 @@ createPage({
 
   async load() {
     try {
-      const { piece } = await call("getPiece", { id: this.id });
-      this.setData({ piece, via: this.via });
+      await this.read("getPiece", { id: this.id }, ({ piece }) => this.setData({ piece, missing: false, via: this.via }));
     } catch (e) {
-      this.setData({ piece: null });
+      // 页面上已经有这件作品就保持原样；什么都没有时才显示没找到
+      if (!this.data.piece) this.setData({ piece: null, missing: true });
     }
   },
 

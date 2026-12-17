@@ -3,7 +3,7 @@
   <view class="wx-clip">
     <view class="wx-body">
 
-      <!-- 保存后：编号和认领码 -->
+      <!-- 保存后：编号、认领码和溯源码 -->
       <view wx:if="{{saved}}" class="wx-claimed wx-saved">
         <view class="wx-h2">{{id ? '档案已更新' : '档案已建立'}}</view>
         <view class="wx-img wx-saved-img"><image src="{{saved.image}}" mode="aspectFill" /></view>
@@ -15,15 +15,19 @@
             <view class="wx-dd wx-num">No. {{saved.no}}</view>
             <view class="wx-dt">认领码</view>
             <view class="wx-dd wx-num">{{saved.claimCode}}</view>
+            <block wx:if="{{saved.traceCode}}">
+              <view class="wx-dt">溯源码</view>
+              <view class="wx-dd wx-num">{{saved.traceCode}}</view>
+            </block>
             <view class="wx-dt">状态</view>
             <view class="wx-dd">{{saved.statusText}}</view>
           </view>
         </view>
-        <view class="wx-help wx-caption">把编号与认领码印在随货档案卡上。线下卖出的作品，买家凭这两个号码认领入藏。</view>
+        <view class="wx-help wx-caption">把编号、认领码和溯源码印在随货档案卡上。线下卖出的作品，买家凭编号和认领码认领入藏。</view>
         <view class="wx-claimed-actions">
           <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goList">返回作品管理</button>
-          <button wx:if="{{!id}}" class="wx-btn-text" hover-class="none" bindtap="again">再录一件</button>
-          <button wx:else class="wx-btn-text" hover-class="none" bindtap="openArchive">查看详情页</button>
+          <button wx:if="{{!id}}" class="wx-btn-text" hover-class="wx-press" bindtap="again">再录一件</button>
+          <button wx:else class="wx-btn-text" hover-class="wx-press" bindtap="openArchive">查看详情页</button>
         </view>
       </view>
 
@@ -31,37 +35,90 @@
       <block wx:else>
         <view class="wx-form-section">
           <view class="wx-label">作品图</view>
-          <view class="wx-upload">
-            <view wx:for="{{images}}" wx:key="*this" class="wx-upload-slot">
-              <view class="wx-img"><image src="{{item}}" mode="aspectFill" bindtap="previewImage" data-index="{{index}}" /></view>
-              <view class="wx-upload-x" catchtap="removeImage" data-index="{{index}}" aria-role="button" aria-label="移除这张图"><wicon name="plus" size="12" class="wx-x-ic" /></view>
+          <view class="wx-sides">
+            <!-- 正面 -->
+            <view class="wx-side">
+              <view class="wx-upload-slot">
+                <block wx:if="{{front}}">
+                  <view class="wx-img"><image src="{{front}}" mode="aspectFill" bindtap="previewImage" data-side="front" /></view>
+                  <view class="wx-upload-x" catchtap="removeImage" data-side="front" aria-role="button" aria-label="移除正面图"><wicon name="plus" size="12" class="wx-x-ic" /></view>
+                </block>
+                <view wx:else class="wx-upload-add" hover-class="wx-press" bindtap="addImage" data-side="front" aria-role="button" aria-label="添加正面图">
+                  <wicon name="plus" size="20" />
+                  <view class="wx-upload-label">{{uploading === 'front' ? '上传中' : '拍照或从相册选'}}</view>
+                </view>
+              </view>
+              <view class="wx-side-label">正面 · 主图</view>
             </view>
-            <view wx:if="{{images.length < 9}}" class="wx-upload-slot wx-upload-add" hover-class="wx-press" bindtap="addImage" aria-role="button" aria-label="添加作品图">
-              <wicon name="plus" size="20" />
-              <view class="wx-upload-label">{{uploading ? '上传中' : (images.length ? '继续添加' : '添加图片')}}</view>
+            <!-- 反面 -->
+            <view class="wx-side">
+              <view class="wx-upload-slot">
+                <block wx:if="{{back}}">
+                  <view class="wx-img"><image src="{{back}}" mode="aspectFill" bindtap="previewImage" data-side="back" /></view>
+                  <view class="wx-upload-x" catchtap="removeImage" data-side="back" aria-role="button" aria-label="移除反面图"><wicon name="plus" size="12" class="wx-x-ic" /></view>
+                </block>
+                <view wx:else class="wx-upload-add" hover-class="wx-press" bindtap="addImage" data-side="back" aria-role="button" aria-label="添加反面图">
+                  <wicon name="plus" size="20" />
+                  <view class="wx-upload-label">{{uploading === 'back' ? '上传中' : '拍照或从相册选'}}</view>
+                </view>
+              </view>
+              <view class="wx-side-label">反面</view>
             </view>
           </view>
-          <view class="wx-help wx-caption">第 1 张是主图，列表里显示的就是它；建议第 2 张放纹理特写。黑底，单顶光，45° 俯拍，正方形。最多 9 张。</view>
+          <view class="wx-help wx-caption">每件拍两张，正面是列表里的主图。点格子可以拍照，也可以从相册选。黑底，单顶光，45° 俯拍，正方形。</view>
+          <view wx:if="{{extra.length}}" class="wx-help wx-caption">这份档案另有 {{extra.length}} 张以前传的图，保存后原样保留。</view>
           <view class="wx-ai">
-            <button class="wx-btn-text" hover-class="none" disabled="{{aiBusy || uploading || !images.length}}" bindtap="writeIntro">{{aiBusy ? 'AI 正在写…' : 'AI 写简介'}}</button>
-            <view class="wx-help wx-caption">按前 3 张作品图写「一句亮点」和「物语」，写完可以再改。</view>
+            <button class="wx-btn-text" hover-class="wx-press" disabled="{{aiBusy || uploading || !front}}" bindtap="writeIntro">{{aiBusy ? 'AI 正在写…' : 'AI 写简介'}}</button>
+            <view class="wx-help wx-caption">按正面、反面两张图写「一句亮点」和「物语」，写完可以再改。</view>
           </view>
         </view>
 
         <view class="wx-form-section">
           <view class="wx-field wx-field-first">
             <view class="wx-flabel">系列</view>
-            <picker range="{{seriesNames}}" value="{{seriesIndex}}" bindchange="onSeries">
-              <view class="wx-input wx-picker {{seriesId ? '' : 'is-ph'}}">{{seriesLabel || '选择系列'}}</view>
+            <picker range="{{familyNames}}" value="{{familyIndex}}" bindchange="onFamily" disabled="{{!families.length}}">
+              <view class="wx-input wx-picker {{familyId ? '' : 'is-ph'}}">{{familyLabel || '选择系列'}}</view>
             </picker>
+            <view wx:if="{{!families.length}}" class="wx-help wx-caption">
+              还没有系列。<button class="wx-btn-text" hover-class="wx-press" bindtap="goFamilies">去建一个</button>
+            </view>
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">商品</view>
+            <picker range="{{seriesNames}}" value="{{seriesIndex}}" bindchange="onSeries" disabled="{{!series.length}}">
+              <view class="wx-input wx-picker {{seriesId ? '' : 'is-ph'}}">{{seriesLabel || (familyId ? '这个系列下还没有商品' : '先选系列')}}</view>
+            </picker>
+            <view wx:if="{{familyId && !series.length}}" class="wx-help wx-caption">
+              <button class="wx-btn-text" hover-class="wx-press" bindtap="goProducts">去商品管理里建一个</button>
+            </view>
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">材质</view>
+            <picker range="{{materialNames}}" value="{{materialIndex}}" bindchange="onMaterial" disabled="{{!materials.length}}">
+              <view class="wx-input wx-picker {{materialId ? '' : 'is-ph'}}">{{form.material || '选择材质'}}</view>
+            </picker>
+            <view wx:if="{{!materials.length}}" class="wx-help wx-caption">
+              还没有材质。<button class="wx-btn-text" hover-class="wx-press" bindtap="goMaterials">去加一个</button>
+            </view>
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">生产日期</view>
+            <picker mode="date" value="{{madeOnPicker}}" end="{{todayPicker}}" bindchange="onMadeOn">
+              <view class="wx-input wx-picker wx-num">{{madeOn}}</view>
+            </picker>
+          </view>
+          <view class="wx-field">
+            <view class="wx-flabel">溯源码</view>
+            <view class="wx-inline">
+              <input class="wx-input wx-num" value="{{traceCode}}" bindinput="onTrace" maxlength="32" placeholder="自动生成，也可以自己填" placeholder-class="wx-ph" aria-label="溯源码" />
+              <button wx:if="{{!traceAuto}}" class="wx-btn-text" hover-class="wx-press" bindtap="resetTrace">按规则生成</button>
+            </view>
+            <view wx:if="{{traceAuto && !traceCode}}" class="wx-help wx-caption">这个商品或材质还没有设代码，暂时生成不了。可以去商品管理、材质管理里设，也可以自己填。</view>
+            <view wx:else class="wx-help wx-caption">品类码-材质码-年月日-当天第几件，跟着上面的选择自动变。</view>
           </view>
           <view class="wx-field">
             <view class="wx-flabel">名称</view>
             <input class="wx-input" value="{{form.name}}" data-key="name" maxlength="20" placeholder="如：龟背竹杯垫 · 双色" placeholder-class="wx-ph" bindinput="onField" />
-          </view>
-          <view class="wx-field">
-            <view class="wx-flabel">木种</view>
-            <input class="wx-input" value="{{form.material}}" data-key="material" maxlength="12" placeholder="如：大红酸枝" placeholder-class="wx-ph" bindinput="onField" />
           </view>
           <view class="wx-field">
             <view class="wx-flabel">工艺</view>
@@ -81,7 +138,9 @@
           </view>
           <view class="wx-field">
             <view class="wx-flabel">物语</view>
-            <textarea class="wx-input wx-area" value="{{form.story}}" data-key="story" maxlength="300" placeholder="这件作品的故事、用料、设计心思（选填）" placeholder-class="wx-ph" bindinput="onField" />
+            <!-- 多行输入框在苹果手机上是原生组件，一直放在页面上会挡住底下按钮的点击。平时用普通文字显示，点进去编辑时才换成输入框 -->
+            <textarea wx:if="{{editingStory}}" class="wx-input wx-area" value="{{form.story}}" data-key="story" maxlength="300" placeholder="这件作品的故事、用料、设计心思（选填）" placeholder-class="wx-ph" focus="{{true}}" bindinput="onField" bindblur="onAreaBlur" />
+            <view wx:else class="wx-input wx-area wx-area-text {{form.story ? '' : 'wx-ph'}}" hover-class="wx-press" bindtap="editStory" aria-role="textbox" aria-label="物语，点按编辑">{{form.story || '这件作品的故事、用料、设计心思（选填）'}}</view>
           </view>
 
           <view class="wx-field-row">
@@ -107,7 +166,7 @@
           <view class="wx-help wx-caption">同一时间只有一件排在在售作品的最前面。</view>
 
           <view wx:if="{{canRevoke}}" class="wx-revoke">
-            <button class="wx-btn-text wx-danger-text" hover-class="none" bindtap="revoke">撤销认领</button>
+            <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="revoke">撤销认领</button>
           </view>
         </view>
       </block>
@@ -116,7 +175,7 @@
 
   <view wx:if="{{!saved}}" class="wx-foot">
     <button class="wx-btn wx-btn-primary wx-btn-block {{saving || uploading ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{saving || uploading}}" bindtap="save">
-      <view wx:if="{{saving}}" class="wx-spinner"></view>{{id ? '保存修改' : onSale ? '保存并上架' : '保存档案'}}
+      <view wx:if="{{saving || uploading}}" class="wx-spinner"></view>{{id ? '保存修改' : onSale ? '保存并上架' : '保存档案'}}
     </button>
   </view>
 </view>

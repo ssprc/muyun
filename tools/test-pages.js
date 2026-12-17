@@ -28,6 +28,7 @@ global.wx = {
   removeStorageSync: (k) => {
     delete store[k];
   },
+  getStorageInfoSync: () => ({ keys: Object.keys(store) }),
   getWindowInfo: () => ({ windowWidth: 390, windowHeight: 844, screenHeight: 844, screenWidth: 390, statusBarHeight: 47, pixelRatio: 3, safeArea: { top: 47, bottom: 810, left: 0, right: 390, width: 390, height: 763 } }),
   getMenuButtonBoundingClientRect: () => ({ width: 87, height: 32, top: 51, bottom: 83, left: 296, right: 383 }),
   navigateTo: record("navigateTo"),
@@ -107,9 +108,22 @@ async function until(cond, ms = 3000) {
 const state = () => store[mock.KEY];
 const pieceOf = (no) => state().pieces.find((p) => p.no === no);
 const orderOf = (no) => state().orders.find((o) => o.piece.no === no);
+// 今天的日期，和本地演示里存的写法一致：2026.12.16
+const todayText = () => {
+  const t = new Date();
+  return `${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, "0")}.${String(t.getDate()).padStart(2, "0")}`;
+};
+// 溯源码里的日期，和当天第几件：2026.12.16 → 261216，序号按演示数据里今天已有几件往后数
+const todayCode = () => todayText().replace(/\./g, "").slice(2);
+const seqOfToday = () => String(state().pieces.filter((x) => x.madeOn === todayText()).length + 1).padStart(2, "0");
 
-const api = require(path.join(MP, "utils", "api.js"));
+let api = require(path.join(MP, "utils", "api.js"));
 const mock = require(path.join(MP, "utils", "mock.js"));
+// 模拟关掉小程序再打开：读取缓存的那一层重新加载（内存里的缓存没了），本地存储还在
+const restartApi = () => {
+  [path.join(MP, "utils", "api.js"), path.join(MP, "utils", "page.js")].forEach((f) => delete require.cache[require.resolve(f)]);
+  api = require(path.join(MP, "utils", "api.js"));
+};
 
 (async () => {
   await test("首页：轮播图、在售作品、跳转", async () => {
@@ -136,6 +150,7 @@ const mock = require(path.join(MP, "utils", "mock.js"));
   });
 
   await test("首页：读不到数据时显示失败页，重试后恢复", async () => {
+    api.clearCache(); // 手上没有缓存才会显示失败页
     const p = load("pages/home/home.js");
     const goodGet = global.wx.getStorageSync;
     const goodSet = global.wx.setStorageSync;
@@ -159,12 +174,198 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(p.data.banners.length, 3);
   });
 
-  await test("商品：系列列表 → 系列页", async () => {
+  await test("缓存：再进来先用缓存、不等网络；刷新回来数据没变就不再渲染；写入以后缓存清掉", async () => {
+    api.clearCache();
+    const first = load("pages/shop/shop.js");
+    first.onShow();
+    assert.strictEqual(first.data.loading, true, "第一次没有缓存，先是骨架屏");
+    await until(() => !first.data.loading);
+    assert.ok(store["wuxiang.cache.v1:getSeries:{}"], "商品是公开的目录数据，存一份到本地");
+    assert.ok(!store["wuxiang.cache.v1:getUser:{}"] && !store["wuxiang.cache.v1:getGallery:{}"], "带用户的数据只留在内存里");
+
+    // 再进一次：onShow 返回时内容就已经在页面上了（不用等网络回来）
+    const again = load("pages/shop/shop.js");
+    again.onShow();
+    assert.deepStrictEqual([again.data.loading, again.data.series.length], [false, 4], "有缓存就先出缓存");
+    let renders = 0;
+    const realSetData = again.setData;
+    again.setData = function (patch, cb) {
+      renders += 1;
+      realSetData.call(this, patch, cb);
+    };
+    await sleep(150);
+    assert.strictEqual(renders, 0, "刷新回来的数据和缓存一样，不再渲染一遍");
+
+    // 写入成功以后缓存清掉：下一次读要重新等网络
+    again.setFamily(ev({ id: "f-wenwan" }));
+    await api.call("toggleFavorite", { pieceId: "local-0007" });
+    await api.call("toggleFavorite", { pieceId: "local-0007" });
+    assert.ok(!store["wuxiang.cache.v1:getSeries:{}"], "本地那份也清掉");
+    const afterWrite = load("pages/shop/shop.js");
+    afterWrite.onShow();
+    assert.strictEqual(afterWrite.data.loading, true, "缓存没了，回到骨架屏");
+    await until(() => !afterWrite.data.loading);
+    assert.strictEqual(afterWrite.data.series.length, 4);
+    // 已经在页面上的那一页重新拿到数据：用户选的系列还在
+    again.onShow();
+    await sleep(150);
+    assert.deepStrictEqual([again.data.familyId, again.data.series.length], ["f-wenwan", 3], "重新渲染不把用户选的系列冲掉");
+  });
+
+  await test("缓存：读失败时手上有缓存就保持缓存的内容；重启以后先用本地上次的数据", async () => {
+    api.clearCache();
+    const p = load("pages/home/home.js");
+    p.onShow();
+    await until(() => !p.data.loading);
+    assert.strictEqual(p.data.banners.length, 3);
+
+    // 网络断了（演示数据的读写都失败）：缓存的内容还在页面上，不显示失败页
+    const goodGet = global.wx.getStorageSync;
+    const goodSet = global.wx.setStorageSync;
+    global.wx.getStorageSync = () => {
+      throw new Error("boom");
+    };
+    global.wx.setStorageSync = () => {
+      throw new Error("boom");
+    };
+    try {
+      const offline = load("pages/home/home.js");
+      offline.onShow();
+      assert.deepStrictEqual([offline.data.loading, offline.data.banners.length], [false, 3]);
+      await sleep(150);
+      assert.strictEqual(offline.data.netError, false, "有缓存就不显示失败页");
+      assert.strictEqual(offline.data.banners.length, 3);
+    } finally {
+      global.wx.getStorageSync = goodGet;
+      global.wx.setStorageSync = goodSet;
+    }
+
+    // 关掉再打开：内存里的缓存没了，页面先用本地上次的数据渲染，再在后台刷新
+    restartApi();
+    const fresh = load("pages/home/home.js");
+    fresh.onShow();
+    assert.deepStrictEqual([fresh.data.loading, fresh.data.banners.length, fresh.data.pieces.length], [false, 3, 3], "本地那份先顶上");
+    await sleep(150);
+    assert.strictEqual(fresh.data.banners.length, 3);
+    assert.ok(store["wuxiang.cache.v1:getHome:{}"], "刷新完再存一份");
+    api.clearCache();
+  });
+
+  await test("首页：切走再切回来，轮播还停在原来那一张；换了轮播图才回到第一张", async () => {
+    api.clearCache();
+    const p = load("pages/home/home.js");
+    p.onShow();
+    await until(() => !p.data.loading);
+    p.jumpBanner(ev({ index: 2 }));
+    assert.strictEqual(p.data.bannerIndex, 2);
+    const before = p.data.banners;
+    p.render({ banners: before, pieces: p.data.pieces });
+    assert.deepStrictEqual([p.data.bannerIndex, p.data.trackLeft], [2, 700], "还是那几张轮播，不拉回第一张");
+    p.render({ banners: before.slice(0, 2), pieces: p.data.pieces });
+    assert.deepStrictEqual([p.data.bannerIndex, p.data.trackLeft], [0, 0]);
+  });
+
+  await test("wimg：加载完才淡入；换图时新图叠在旧图上淡入，再交给底层", async () => {
+    // 组件脚本不导出东西，配置是从 Component() 里截下来的
+    let cfg = null;
+    global.Component = (c) => (cfg = c);
+    delete require.cache[require.resolve(path.join(MP, "components", "wimg", "index.js"))];
+    require(path.join(MP, "components", "wimg", "index.js"));
+    // 做一个组件实例：数据、方法和 setData 都照页面的做法模拟
+    const make = (src) => {
+      const inst = Object.assign({}, cfg.methods, { data: Object.assign({ src, mode: "aspectFill", lazy: false, tall: 100 }, clone(cfg.data)) });
+      inst.setData = function (patch, cb) {
+        Object.assign(this.data, patch);
+        if (cb) cb();
+      };
+      cfg.lifetimes.attached.call(inst);
+      return inst;
+    };
+    const A = "/images/a.jpg", B = "/images/b.jpg", C = "/images/c.jpg";
+
+    const a = make(A);
+    assert.deepStrictEqual([a.data.base, a.data.baseOn], [A, false], "第一张直接给底层，加载完之前不显示");
+    cfg.methods.onBaseLoad.call(a);
+    assert.strictEqual(a.data.baseOn, true, "加载完，淡入");
+
+    // 换图：新图先到上层，旧图留在底层
+    cfg.observers.src.call(a, B);
+    assert.deepStrictEqual([a.data.base, a.data.over, a.data.overOn], [A, B, false]);
+    cfg.methods.onOverLoad.call(a);
+    assert.strictEqual(a.data.overOn, true, "新图加载完，叠在旧图上淡入");
+    await sleep(320);
+    assert.strictEqual(a.data.base, B, "淡入完了，交给底层");
+    cfg.methods.onBaseLoad.call(a);
+    assert.deepStrictEqual([a.data.base, a.data.baseOn, a.data.over, a.data.overOn], [B, true, "", false], "底层接住以后撤掉上层");
+
+    // 上层还没显出来又换了一张：直接换成最新的；换回底层那张：上层撤掉
+    const b = make(A);
+    cfg.methods.onBaseLoad.call(b);
+    cfg.observers.src.call(b, B);
+    cfg.observers.src.call(b, C);
+    assert.strictEqual(b.data.over, C);
+    cfg.observers.src.call(b, A);
+    assert.strictEqual(b.data.overOn, false);
+    await sleep(320);
+    assert.strictEqual(b.data.over, "");
+
+    // 正在换的时候又点了一张：记下来，这一下换完了接着换
+    const c = make(A);
+    cfg.methods.onBaseLoad.call(c);
+    cfg.observers.src.call(c, B);
+    cfg.methods.onOverLoad.call(c);
+    cfg.observers.src.call(c, C);
+    await sleep(320);
+    assert.strictEqual(c.data.base, B);
+    cfg.methods.onBaseLoad.call(c);
+    assert.strictEqual(c.data.over, C, "接着换到下一张");
+    cfg.methods.onOverLoad.call(c);
+    await sleep(320);
+    assert.strictEqual(c.data.base, C);
+    cfg.methods.onBaseLoad.call(c);
+    assert.strictEqual(c.data.over, "");
+    cfg.lifetimes.detached.call(c);
+
+    // 加载事件重复来了（有的平台重绘一次会再发一次）：当成没发生，状态不动、不重新渲染
+    const d = make(A);
+    let renders = 0;
+    d.setData = function (patch, cb) {
+      renders += 1;
+      Object.assign(this.data, patch);
+      if (cb) cb();
+    };
+    cfg.methods.onBaseLoad.call(d);
+    cfg.methods.onBaseLoad.call(d);
+    cfg.methods.onOverLoad.call(d);
+    assert.strictEqual(renders, 1, "底层已经显出来了，重复的加载事件不再 setData；上层已经撤掉，它的加载事件也不算");
+    assert.deepStrictEqual([d.data.baseOn, d.data.overOn], [true, false]);
+    cfg.observers.src.call(d, B);
+    cfg.methods.onOverLoad.call(d);
+    const rendersAfterFirst = renders;
+    cfg.methods.onOverLoad.call(d);
+    cfg.methods.onOverLoad.call(d);
+    assert.strictEqual(renders, rendersAfterFirst, "上层已经显出来了，重复的加载事件不再 setData");
+    await sleep(320);
+    assert.strictEqual(d.data.base, B, "交给底层的是上层那张，不会被清空");
+    cfg.methods.onBaseLoad.call(d);
+    assert.deepStrictEqual([d.data.base, d.data.over], [B, ""]);
+    cfg.lifetimes.detached.call(d);
+  });
+
+  await test("商品：顶部按系列切换，下面只显示那个系列的商品；商品页按材质筛单件", async () => {
     const shop = load("pages/shop/shop.js");
     shop.onShow();
     await until(() => !shop.data.loading);
+    assert.deepStrictEqual(shop.data.families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]]);
+    assert.strictEqual(shop.data.familyName, "全部商品");
     assert.deepStrictEqual(shop.data.series.map((s) => s.name), ["龟背竹杯垫", "茶则", "镇纸", "香插"]);
     assert.strictEqual(shop.data.series[0].priceText, "¥148–168");
+    assert.deepStrictEqual([shop.data.series[0].familyName, shop.data.series[0].custom], ["红木×热植", true]);
+    // 点一个系列：只剩它下面的商品
+    shop.setFamily(ev({ id: "f-wenwan" }));
+    assert.deepStrictEqual([shop.data.familyId, shop.data.familyName, shop.data.series.map((s) => s.name)], ["f-wenwan", "红木×文玩", ["茶则", "镇纸", "香插"]]);
+    shop.setFamily(ev({ id: "" }));
+    assert.strictEqual(shop.data.series.length, 4, "回到全部");
     shop.openSeries(ev({ id: "s-guibeizhu" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/series/series?id=s-guibeizhu");
 
@@ -173,13 +374,33 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     s.onShow();
     await until(() => s.data.series);
     assert.strictEqual(s.data.series.name, "龟背竹杯垫");
+    assert.deepStrictEqual([s.data.series.familyName, s.data.series.customText], ["红木×热植", "大红酸枝、微凹黄檀"]);
+    assert.deepStrictEqual(s.data.materials.map((m) => [m.name, m.count]), [["大红酸枝", 2], ["微凹黄檀", 1]], "各材质的件数，材质库里的在前");
     assert.deepStrictEqual(s.data.pieces.map((x) => x.status), ["sale", "sale", "claimed"]);
     assert.strictEqual(s.data.pieces[2].tail, "已入藏");
+    assert.strictEqual(s.data.visible.length, 3, "默认显示全部单件");
+    // 按材质筛：只留这种材质的
+    s.setMaterial(ev({ name: "微凹黄檀" }));
+    assert.deepStrictEqual([s.data.material, s.data.visible.map((x) => x.no)], ["微凹黄檀", ["0001"]]);
+    s.setMaterial(ev({ name: "大红酸枝" }));
+    assert.deepStrictEqual(s.data.visible.map((x) => x.no), ["0007", "0008"]);
+    s.setMaterial(ev({ name: "" }));
+    assert.strictEqual(s.data.visible.length, 3);
     s.openDetail(ev({}, { id: "local-0007" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/detail/detail?id=local-0007");
+    // 只有一种材质的商品不显示筛选条；找不到的商品显示没找到
+    const one = load("pages/series/series.js");
+    one.onLoad({ id: "s-chaze" });
+    one.onShow();
+    await until(() => one.data.series);
+    assert.strictEqual(one.data.materials.length, 1);
+    const missing = load("pages/series/series.js");
+    missing.onLoad({ id: "nope" });
+    missing.onShow();
+    await until(() => missing.data.notFound);
   });
 
-  await test("作品详情：图片、收藏、同系列、系列入口", async () => {
+  await test("作品详情：正反面、收藏、同款的其他单件、商品入口、档案里的溯源", async () => {
     const p = load("pages/detail/detail.js");
     p.onLoad({ id: "local-0007" });
     p.onShow();
@@ -188,8 +409,14 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(p.data.favorited, false);
     assert.deepStrictEqual(p.data.sameSeries.map((x) => x.no), ["0001", "0008"]);
     assert.strictEqual(p.data.specs[0].v, "龟背竹杯垫");
+    assert.deepStrictEqual(p.data.specs.map((x) => x.k), ["商品", "材质", "工艺", "尺寸", "溯源码", "生产", "入档"]);
+    assert.deepStrictEqual([p.data.specs[4].v, p.data.specs[5].v], ["BJ-DHS-261012-01", "2026.10.12，当天第 1 件"]);
+    assert.strictEqual(p.data.viewLabel, "正面");
+    p.setView(ev({ index: 1 }));
+    assert.strictEqual(p.data.viewLabel, "反面");
     p.setView(ev({ index: 2 }));
     assert.strictEqual(p.data.src, "/images/leaf-duo-daylight.jpg");
+    assert.strictEqual(p.data.viewLabel, "第 3 张");
     await p.toggleFav();
     assert.strictEqual(p.data.favorited, true);
     assert.ok(state().favorites.includes("local-0007"));
@@ -494,7 +721,7 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.ok(again.data.formError.includes("已在你的展馆中"), again.data.formError);
   });
 
-  await test("商家 · 作品管理：系列名和状态", async () => {
+  await test("商家 · 作品管理：系列名和状态，溯源码，目录管理的入口", async () => {
     const p = load("pages/work/pieces/pieces.js");
     p.onShow();
     await until(() => p.data.list.length === 6);
@@ -504,67 +731,125 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(row.seriesName, "龟背竹杯垫");
     assert.strictEqual(row.statusText, "在售");
     assert.strictEqual(row.priceText, "¥148");
+    assert.strictEqual(row.traceCode, "BJ-DHS-261120-01");
     assert.strictEqual(p.data.list.find((x) => x.no === "0007").priceText, "", "已入藏的不写「线下售出」");
     p.edit(ev({ id: "local-0001" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
+    p.goFamilies();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/families/families");
+    p.goProducts();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/products/products");
+    p.goMaterials();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
   });
 
-  await test("商家 · 新建档案：选系列、图片、保存", async () => {
+  await test("商家 · 新建档案：先选系列再选商品；正反面各一张；材质、日期、溯源码跟着带出来", async () => {
     const p = load("pages/work/new/new.js");
     p.onShow();
-    await until(() => p.data.series.length === 4);
+    await until(() => p.data.allSeries.length === 4 && p.data.traceCode);
+    // 默认：第一个系列、它的第一个商品、第一种材质；生产日期是今天
+    assert.deepStrictEqual([p.data.familyId, p.data.seriesId, p.data.materialId], ["f-wenwan", "s-chaze", "m-dhs"]);
+    assert.deepStrictEqual([p.data.familyLabel, p.data.seriesLabel, p.data.form.material], ["红木×文玩", "茶则", "大红酸枝"]);
+    assert.deepStrictEqual(p.data.seriesNames, ["茶则", "镇纸", "香插"], "商品列表里只有所选系列下的");
+    assert.strictEqual(p.data.madeOn, todayText());
+    assert.strictEqual(p.data.traceCode, `CZ-DHS-${todayCode()}-${seqOfToday()}`, "溯源码按规则自动生成");
     await p.save();
-    assert.strictEqual(lastCall("showToast").arg.title, "请选择系列");
+    assert.strictEqual(lastCall("showToast").arg.title, "请添加正面图");
+
+    // 换系列：商品换成这个系列下的
+    p.onFamily(ev({}, { value: 1 }));
+    assert.deepStrictEqual([p.data.familyId, p.data.seriesId, p.data.seriesLabel, p.data.seriesNames], ["f-rezhi", "s-guibeizhu", "龟背竹杯垫", ["龟背竹杯垫"]]);
+    p.onFamily(ev({}, { value: 0 }));
     p.onSeries(ev({}, { value: 1 }));
-    assert.deepStrictEqual([p.data.seriesId, p.data.seriesLabel, p.data.seriesIndex], ["s-chaze", "茶则", 1]);
-    await p.save();
-    assert.strictEqual(lastCall("showToast").arg.title, "请至少上传一张作品图");
-    global.wx.chooseMedia = () => Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://a.jpg" }, { tempFilePath: "wxfile://b.jpg" }] });
-    await p.addImage();
+    assert.deepStrictEqual([p.data.seriesId, p.data.seriesLabel, p.data.seriesIndex], ["s-zhenzhi", "镇纸", 1]);
+    // 物语：平时是一段文字，点一下才换成输入框，编辑完再换回去
+    assert.strictEqual(p.data.editingStory, false, "页面上一开始不放多行输入框");
+    p.editStory();
+    assert.strictEqual(p.data.editingStory, true);
+    p.onField(ev({ key: "story" }, { value: "一块老料，两道纹。\n留住了。" }));
+    assert.strictEqual(p.data.form.story, "一块老料，两道纹。\n留住了。", "输入框里的内容进了表单");
+    p.onAreaBlur();
+    assert.strictEqual(p.data.editingStory, false, "编辑完换回文字");
+    // 换材质、改日期：溯源码跟着变
+    p.onMaterial(ev({}, { value: 1 }));
+    assert.strictEqual(p.data.form.material, "微凹黄檀", "材质名称带进表单");
+    await until(() => p.data.traceCode.startsWith("ZZ-WAH-"));
+    p.onMadeOn(ev({}, { value: "2031-02-03" }));
+    await until(() => p.data.traceCode === "ZZ-WAH-310203-01");
+    assert.deepStrictEqual([p.data.madeOn, p.data.madeOnPicker], ["2031.02.03", "2031-02-03"]);
+    // 手改溯源码：以后不再自动变；「按规则生成」能恢复
+    p.onTrace(ev({}, { value: "My-Piece-9" }));
+    assert.deepStrictEqual([p.data.traceCode, p.data.traceAuto], ["My-Piece-9", false]);
+    p.onMaterial(ev({}, { value: 2 }));
+    await sleep(200);
+    assert.strictEqual(p.data.traceCode, "My-Piece-9", "手改过的不跟着变");
+    p.resetTrace();
+    await until(() => p.data.traceCode === "ZZ-JZH-310203-01");
+
+    // 图片：正面、反面各一张。点格子可以拍照，也可以从相册选，一次只取一张
+    global.wx.chooseMedia = () => Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://a.jpg" }] });
+    await p.addImage(ev({ side: "front" }));
     delete global.wx.chooseMedia;
-    assert.deepStrictEqual(p.data.images, ["wxfile://a.jpg", "wxfile://b.jpg"]);
-    p.removeImage(ev({ index: 1 }));
-    assert.deepStrictEqual(p.data.images, ["wxfile://a.jpg"]);
-    p.onField(ev({ key: "name" }, { value: "茶针 · 一寸" }));
-    p.onField(ev({ key: "material" }, { value: "微凹黄檀" }));
-    p.onField(ev({ key: "highlight" }, { value: "细" }));
+    assert.strictEqual(p.data.front, "wxfile://a.jpg");
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "请添加反面图");
+    global.wx.chooseMedia = () => Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://b.jpg" }, { tempFilePath: "wxfile://c.jpg" }] });
+    await p.addImage(ev({ side: "back" }));
+    delete global.wx.chooseMedia;
+    assert.strictEqual(p.data.back, "wxfile://b.jpg", "一次只取一张");
+    p.removeImage(ev({ side: "back" }));
+    assert.strictEqual(p.data.back, "");
+    global.wx.chooseMedia = () => Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://d.jpg" }] });
+    await p.addImage(ev({ side: "back" }));
+    delete global.wx.chooseMedia;
+    p.onField(ev({ key: "name" }, { value: "镇纸 · 小山" }));
+    p.onField(ev({ key: "highlight" }, { value: "一道直纹" }));
     p.onField(ev({ key: "price" }, { value: "" }));
     await p.save();
     assert.strictEqual(lastCall("showToast").arg.title, "上架出售的作品请填写价格");
     p.onField(ev({ key: "price" }, { value: "88" }));
     await p.save();
     await until(() => p.data.saved);
-    assert.deepStrictEqual([p.data.saved.no, p.data.saved.seriesName, p.data.saved.statusText], ["0009", "茶则", "在售"]);
+    const saved = p.data.saved;
+    assert.deepStrictEqual([saved.no, saved.seriesName, saved.statusText], ["0009", "镇纸", "在售"]);
+    assert.deepStrictEqual([saved.material, saved.materialId, saved.images, saved.madeOn, saved.traceCode, saved.seqOfDay], ["交趾黄檀", "m-jzh", ["wxfile://a.jpg", "wxfile://d.jpg"], "2031.02.03", "ZZ-JZH-310203-01", 1]);
+    // 再录一件：系列、商品、材质留着（一般是同一批），图和日期重来
     p.again();
-    assert.strictEqual(p.data.images.length, 0);
-    assert.strictEqual(p.data.seriesId, "s-chaze");
+    assert.deepStrictEqual([p.data.front, p.data.back, p.data.seriesId, p.data.materialId, p.data.madeOn], ["", "", "s-zhenzhi", "m-jzh", todayText()]);
+    await until(() => p.data.traceCode === `ZZ-JZH-${todayCode()}-${seqOfToday()}`);
 
-    // 编辑：系列和图片带出来
+    // 编辑：系列、商品、材质、日期、溯源码和正反面都带出来
     const e = load("pages/work/new/new.js");
     e.onLoad({ id: "local-0003" });
     e.onShow();
-    await until(() => e.data.series.length === 4 && e.data.id === "local-0003");
-    e.syncSeriesLabel();
-    assert.deepStrictEqual([e.data.seriesId, e.data.seriesLabel, e.data.seriesIndex], ["s-zhenzhi", "镇纸", 2]);
-    assert.strictEqual(e.data.images.length, 2);
+    await until(() => e.data.id === "local-0003" && e.data.allSeries.length === 4);
+    e.syncPickers();
+    assert.deepStrictEqual([e.data.familyId, e.data.seriesId, e.data.seriesLabel, e.data.seriesIndex], ["f-wenwan", "s-zhenzhi", "镇纸", 1]);
+    assert.deepStrictEqual([e.data.front, e.data.back, e.data.extra.length], ["/images/paperweight.jpg", "/images/grain-macro.jpg", 0]);
+    assert.deepStrictEqual([e.data.materialId, e.data.madeOn, e.data.traceCode, e.data.traceAuto], ["m-jzh", "2026.10.05", "ZZ-JZH-261005-01", false], "有溯源码的原样带出来，不去改它");
     assert.strictEqual(e.data.canRevoke, true);
+    // 旧作品多出来的第三张图不在页面上显示，保存时原样带回去
+    const old = load("pages/work/new/new.js");
+    old.onLoad({ id: "local-0007" });
+    old.onShow();
+    await until(() => old.data.id === "local-0007" && old.data.allSeries.length === 4);
+    assert.deepStrictEqual([old.data.front, old.data.back, old.data.extra], ["/images/leaf-duo.jpg", "/images/grain-macro.jpg", ["/images/leaf-duo-daylight.jpg"]]);
   });
 
-  await test("商家 · 新建档案：AI 写简介按前 3 张图填进亮点和物语；两栏里有字时先问一下", async () => {
+  await test("商家 · 新建档案：AI 写简介按正面、反面两张图填进亮点和物语；两栏里有字时先问一下", async () => {
     const p = load("pages/work/new/new.js");
     p.onShow();
-    await until(() => p.data.series.length === 4);
-    p.onSeries(ev({}, { value: 1 }));
+    await until(() => p.data.allSeries.length === 4);
     await p.writeIntro();
-    assert.strictEqual(lastCall("showToast").arg.title, "请先添加作品图", "没有图时点不了");
+    assert.strictEqual(lastCall("showToast").arg.title, "请先添加正面图", "没有图时点不了");
     assert.strictEqual(p.data.aiBusy, false);
 
-    global.wx.chooseMedia = () =>
-      Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://a.jpg" }, { tempFilePath: "wxfile://b.jpg" }, { tempFilePath: "wxfile://c.jpg" }, { tempFilePath: "wxfile://d.jpg" }] });
-    await p.addImage();
+    global.wx.chooseMedia = () => Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://a.jpg" }, { tempFilePath: "wxfile://b.jpg" }] });
+    await p.addImage(ev({ side: "front" }));
+    await p.addImage(ev({ side: "back" }));
     delete global.wx.chooseMedia;
     p.onField(ev({ key: "name" }, { value: "茶针 · 一寸" }));
-    p.onField(ev({ key: "material" }, { value: "微凹黄檀" }));
+    p.onMaterial(ev({}, { value: 1 }));
 
     // 两栏是空的：不问，直接填
     const modals = () => calls.filter((c) => c.name === "showModal").length;
@@ -576,8 +861,8 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(p.data.aiBusy, false);
     assert.deepStrictEqual(
       [p.data.form.highlight, p.data.form.story],
-      ["演示草稿：微凹黄檀，顺着纹理下刀", "这是本地演示里 AI 写的物语：茶针 · 一寸以微凹黄檀为料，看了 3 张作品图。连上豆包之后，这里会是按图片写的草稿。"],
-      "按填了的木种和名称写，图只带前 3 张"
+      ["演示草稿：微凹黄檀，顺着纹理下刀", "这是本地演示里 AI 写的物语：茶针 · 一寸以微凹黄檀为料，看了 2 张作品图。连上豆包之后，这里会是按图片写的草稿。"],
+      "按选的材质和填的名称写，带正面、反面两张"
     );
 
     // 两栏里有字：先问；选了不替换，内容原样不动
@@ -590,7 +875,7 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(p.data.form.highlight, kept, "不替换时内容不动");
 
     // 选了替换：新草稿盖上去
-    p.onField(ev({ key: "material" }, { value: "大红酸枝" }));
+    p.onMaterial(ev({}, { value: 0 }));
     await p.writeIntro();
     assert.strictEqual(p.data.form.highlight, "演示草稿：大红酸枝，顺着纹理下刀");
 
@@ -600,7 +885,7 @@ const mock = require(path.join(MP, "utils", "mock.js"));
       throw Object.assign(new Error("AI 写简介还没有配置"), { code: "AI_OFF" });
     };
     const q = load("pages/work/new/new.js");
-    q.setData({ images: ["wxfile://a.jpg"] });
+    q.setData({ front: "wxfile://a.jpg" });
     await q.writeIntro();
     api.call = realCall;
     assert.strictEqual(lastCall("showToast").arg.title, "AI 写简介还没有配置");
@@ -631,6 +916,163 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/pieces/pieces");
   });
 
+  await test("商家 · 系列管理：添加、改名、上下移、删除空系列；有商品的删不掉", async () => {
+    const p = load("pages/work/families/families.js");
+    p.onShow();
+    await until(() => p.data.loaded);
+    assert.deepStrictEqual(p.data.list.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]]);
+    await p.add();
+    assert.strictEqual(lastCall("showToast").arg.title, "请填写系列名称");
+    p.onName(ev({}, { value: "红木×茶事" }));
+    await p.add();
+    assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×文玩", "红木×热植", "红木×茶事"], "新加的排在最后");
+    assert.strictEqual(p.data.name, "", "添加后输入框清空");
+    const tea = p.data.list[2]._id;
+
+    // 改名：在弹出来的框里改
+    modalAnswer.content = "红木×茶器";
+    p.rename(ev({ id: tea }));
+    await until(() => p.data.list[2].name === "红木×茶器");
+    delete modalAnswer.content;
+    // 下移第一个、上移最后一个
+    await p.move(ev({ id: "f-wenwan", step: 1 }));
+    assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×热植", "红木×文玩", "红木×茶器"]);
+    await p.move(ev({ id: tea, step: -1 }));
+    assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×热植", "红木×茶器", "红木×文玩"]);
+    // 买家的商品页跟着这个顺序
+    const shop = load("pages/shop/shop.js");
+    shop.onShow();
+    await until(() => !shop.data.loading);
+    assert.deepStrictEqual(shop.data.families.map((f) => f.name), ["红木×热植", "红木×茶器", "红木×文玩"]);
+
+    // 有商品的删不掉；空的可以删
+    p.remove(ev({ id: "f-wenwan" }));
+    await until(() => (lastCall("showToast").arg.title || "").includes("先把商品移到别的系列"));
+    p.remove(ev({ id: tea }));
+    await until(() => p.data.list.length === 2);
+    assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×热植", "红木×文玩"]);
+    // 恢复原来的顺序
+    await p.move(ev({ id: "f-wenwan", step: -1 }));
+    assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×文玩", "红木×热植"]);
+  });
+
+  await test("商家 · 材质管理：添加、改名改码、删除没被用到的；在用的和可定制的删不掉", async () => {
+    const p = load("pages/work/materials/materials.js");
+    p.onShow();
+    await until(() => p.data.loaded);
+    assert.deepStrictEqual(p.data.list.map((m) => [m.name, m.code]), [["大红酸枝", "DHS"], ["微凹黄檀", "WAH"], ["交趾黄檀", "JZH"]]);
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "请填写材质名称");
+    p.onField(ev({ key: "name" }, { value: "绿檀" }));
+    p.onCode(ev({}, { value: "lt" }));
+    assert.strictEqual(p.data.form.code, "LT", "材质码存成大写");
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "已添加");
+    assert.deepStrictEqual(p.data.list.map((m) => m.name), ["大红酸枝", "微凹黄檀", "交趾黄檀", "绿檀"]);
+    assert.strictEqual(p.data.form.name, "", "添加后表单清空");
+    // 重名会被拦下
+    p.onField(ev({ key: "name" }, { value: "大红酸枝" }));
+    p.onCode(ev({}, { value: "LT2" }));
+    await p.save();
+    assert.ok(lastCall("showToast").arg.title.includes("已经有这个材质"), lastCall("showToast").arg.title);
+    p.cancelEdit();
+    assert.deepStrictEqual(p.data.form, { id: "", name: "", code: "" });
+
+    // 改：点一行的「改」，表单带出来；保存后作品上的材质名称跟着改
+    const jzh = p.data.list.find((m) => m.code === "JZH");
+    p.edit(ev({ id: jzh._id }));
+    assert.strictEqual(p.data.form.id, jzh._id);
+    p.onField(ev({ key: "name" }, { value: "交趾黄檀（老料）" }));
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "已保存");
+    assert.strictEqual(pieceOf("0003").material, "交趾黄檀（老料）");
+    assert.strictEqual(pieceOf("0009").material, "交趾黄檀（老料）", "新建档案时选了这个材质的那件也跟着改");
+    // 在用的删不掉
+    p.remove(ev({ id: jzh._id }));
+    await until(() => (lastCall("showToast").arg.title || "").includes("还有作品用着这个材质"));
+    // 没被用到的可以删
+    const lt = p.data.list.find((m) => m.code === "LT");
+    p.remove(ev({ id: lt._id }));
+    await until(() => p.data.list.length === 3);
+    assert.deepStrictEqual(p.data.list.map((m) => m.name), ["大红酸枝", "微凹黄檀", "交趾黄檀（老料）"]);
+  });
+
+  await test("商家 · 商品管理 → 商品编辑：新建、改所属系列和品类码、可定制的材质；下面有作品的删不掉", async () => {
+    const list = load("pages/work/products/products.js");
+    list.onShow();
+    await until(() => list.data.loaded);
+    assert.deepStrictEqual(list.data.list.map((s) => [s.name, s.familyName, s.code]), [["龟背竹杯垫", "红木×热植", "BJ"], ["茶则", "红木×文玩", "CZ"], ["镇纸", "红木×文玩", "ZZ"], ["香插", "红木×文玩", "XC"]]);
+    list.add();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/product/product");
+    list.open(ev({ id: "s-chaze" }));
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/product/product?id=s-chaze");
+
+    // 新建：默认归到第一个系列；名称必填
+    const p = load("pages/work/product/product.js");
+    p.onLoad({});
+    p.onShow();
+    await until(() => p.data.loaded);
+    assert.strictEqual(p.data.familyId, "f-wenwan");
+    // 来历：平时是一段文字，点一下才换成输入框，编辑完再换回去
+    assert.strictEqual(p.data.editingStory, false, "页面上一开始不放多行输入框");
+    p.editStory();
+    p.onField(ev({ key: "story" }, { value: "从一片叶子开始。" }));
+    p.onAreaBlur();
+    assert.deepStrictEqual([p.data.editingStory, p.data.form.story], [false, "从一片叶子开始。"]);
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "请填写商品名称");
+    p.onField(ev({ key: "name" }, { value: "杯托" }));
+    p.onCode(ev({}, { value: "bt" }));
+    p.onField(ev({ key: "intro" }, { value: "托住杯子" }));
+    p.toggleListed();
+    p.toggleCustom();
+    assert.ok(p.data.materials.length >= 3, "开了可定制才出现材质清单");
+    p.toggleMaterial(ev({ id: "m-wah" }));
+    p.onFamily(ev({}, { value: 1 }));
+    await p.save();
+    await until(() => lastCall("navigateBack"));
+    const made = state().series.find((s) => s.name === "杯托");
+    assert.deepStrictEqual([made.code, made.familyId, made.listed, made.custom, made.customMaterialIds], ["BT", "f-rezhi", false, true, ["m-wah"]], "品类码存成大写，可定制的材质记下来");
+
+    // 再进这个商品：填过的都在；品类码不对会被拦下
+    const e = load("pages/work/product/product.js");
+    e.onLoad({ id: made._id });
+    e.onShow();
+    await until(() => e.data.loaded);
+    assert.deepStrictEqual(
+      [e.data.form.name, e.data.code, e.data.familyId, e.data.listed, e.data.custom, e.data.materials.filter((m) => m.on).map((m) => m.name)],
+      ["杯托", "BT", "f-rezhi", false, true, ["微凹黄檀"]]
+    );
+    e.onCode(ev({}, { value: "TOOLONG" }));
+    await e.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "品类码是 1 到 4 位字母或数字");
+    // 改成在商品页显示：买家的商品页上看得到它和它能做的材质
+    e.onCode(ev({}, { value: "bt" }));
+    e.toggleListed();
+    await e.save();
+    const shop = load("pages/shop/shop.js");
+    shop.onShow();
+    await until(() => !shop.data.loading);
+    const shown = shop.data.series.find((s) => s._id === made._id);
+    assert.deepStrictEqual([shown.name, shown.familyName, shown.customMaterials], ["杯托", "红木×热植", ["微凹黄檀"]]);
+    // 关掉「可以定制」再保存：之前勾过的材质不再跟着这个商品
+    e.toggleCustom();
+    await e.save();
+    await until(() => state().series.find((s) => s._id === made._id).custom === false);
+    assert.deepStrictEqual(state().series.find((s) => s._id === made._id).customMaterialIds, []);
+
+    // 删除：下面有作品的删不掉，空的可以
+    const busy = load("pages/work/product/product.js");
+    busy.onLoad({ id: "s-chaze" });
+    busy.onShow();
+    await until(() => busy.data.loaded);
+    busy.remove();
+    await until(() => (lastCall("showToast").arg.title || "").includes("还有作品"));
+    e.remove();
+    await until(() => !state().series.some((s) => s._id === made._id));
+    assert.strictEqual(lastCall("showToast").arg.title, "已删除");
+  });
+
   await test("订单：自己取消的和超时关闭的，页头的说法不一样", async () => {
     // 演示数据里有一单是超时关闭的
     const timedOut = load("pages/order/order.js");
@@ -656,7 +1098,7 @@ const mock = require(path.join(MP, "utils", "mock.js"));
     assert.strictEqual(lastCall("showModal").arg.title, "重置演示数据");
     await sleep(250);
     assert.strictEqual(pieceOf("0007").owner, "");
-    assert.deepStrictEqual(Object.keys(state()).sort(), ["addresses", "favorites", "orders", "pieces", "seq", "user"]);
+    assert.deepStrictEqual(Object.keys(state()).sort(), ["addresses", "families", "favorites", "materials", "orders", "pieces", "seq", "series", "user"]);
   });
 
   console.log(`\n${passed} 组通过${failed ? `，${failed} 组失败` : ""}`);

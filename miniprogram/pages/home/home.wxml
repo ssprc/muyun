@@ -34,7 +34,7 @@
             <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="retry">
               <wicon name="refresh" size="20" />重试
             </button>
-            <button class="wx-btn-text" hover-class="none" open-type="contact">联系客服</button>
+            <button class="wx-btn-text" hover-class="wx-press" open-type="contact">联系客服</button>
           </block>
           <button wx:else class="wx-btn wx-btn-primary" hover-class="wx-hover" open-type="contact">联系客服</button>
           <view class="wx-caption wx-fail-code">{{retries >= 3 ? '已重试 3 次。' : ''}}错误编号 {{errorCode}}</view>
@@ -52,13 +52,13 @@
 
     <view class="wx-clip">
       <view class="wx-body">
-        <!-- 轮播图：左右滑，点图跳到系列或某一件 -->
+        <!-- 轮播图：左右滑，点图跳到某个商品或某一件 -->
         <view wx:if="{{banners.length}}" class="wx-carousel">
           <scroll-view class="wx-track" scroll-x enhanced show-scrollbar="{{false}}" scroll-with-animation scroll-left="{{trackLeft}}" bindscroll="onTrackScroll">
             <view class="wx-track-in">
               <view wx:for="{{banners}}" wx:key="_id" class="wx-slide" hover-class="wx-press" bindtap="openBanner" data-index="{{index}}">
                 <view class="wx-img">
-                  <image src="{{item.image}}" mode="aspectFill" />
+                  <wimg src="{{item.image}}" mode="aspectFill" tall="{{133}}" />
                   <view wx:if="{{item.title}}" class="wx-slide-l">
                     <view class="wx-h2">{{item.title}}</view>
                     <view wx:if="{{item.subtitle}}" class="wx-small">{{item.subtitle}}</view>

@@ -2,16 +2,25 @@
   <nav title="我的" />
   <view class="wx-clip">
     <view class="wx-body">
+      <!-- 加载中：头像和两行字的骨架 -->
+      <view wx:if="{{loading}}" class="wx-me" aria-label="加载中">
+        <view class="wx-skel wx-skel-avatar"></view>
+        <view class="wx-me-l">
+          <view class="wx-skel wx-skel-line w40"></view>
+          <view class="wx-skel wx-skel-line sm w60"></view>
+        </view>
+      </view>
+
       <!-- 头像、昵称、手机号，点进去改资料 -->
-      <view class="wx-me" hover-class="wx-press" bindtap="goProfile" aria-role="button" aria-label="个人资料">
+      <view wx:else class="wx-me wx-fade-in" hover-class="wx-press" bindtap="goProfile" aria-role="button" aria-label="个人资料">
         <view class="wx-avatar">
-          <image wx:if="{{user.avatarUrl}}" src="{{user.avatarUrl}}" mode="aspectFill" />
+          <wimg wx:if="{{user.avatarUrl}}" src="{{user.avatarUrl}}" mode="aspectFill" />
           <wicon wx:else name="user" size="28" class="wx-avatar-ph" />
         </view>
         <view class="wx-me-l">
           <view class="wx-h2">{{user.nickName || '设置昵称'}}</view>
           <view class="wx-caption">{{user.phone ? phoneText : '未绑定手机号'}}</view>
-          <view class="wx-caption wx-me-sub">已入藏 {{owned}} 件</view>
+          <view wx:if="{{ownedReady}}" class="wx-caption wx-me-sub">已入藏 {{owned}} 件</view>
         </view>
         <wicon name="chevron" size="20" class="wx-menu-ic" />
       </view>

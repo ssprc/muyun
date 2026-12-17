@@ -1,0 +1,3 @@
+<!-- 底层放着正在看的图；换图时新图先放到上层，加载完淡入，再交给底层 -->
+<image class="layer {{baseOn ? 'is-on' : ''}}" src="{{base}}" mode="{{mode}}" lazy-load="{{lazy}}" style="height: {{tall}}%;" bindload="onBaseLoad" binderror="onBaseLoad" />
+<image wx:if="{{over}}" class="layer layer-over {{overOn ? 'is-on' : ''}}" src="{{over}}" mode="{{mode}}" style="height: {{tall}}%;" bindload="onOverLoad" binderror="onOverLoad" />

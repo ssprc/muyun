@@ -3,7 +3,7 @@
     wx:for="{{tabs}}"
     wx:key="path"
     class="wx-tab {{current === item.path ? 'is-on' : ''}}"
-    hover-class="none"
+    hover-class="wx-press"
     bindtap="switchTab"
     data-path="{{item.path}}"
     aria-role="tab"

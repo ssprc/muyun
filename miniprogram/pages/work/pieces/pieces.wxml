@@ -2,12 +2,18 @@
   <nav back title="作品" />
   <view class="wx-clip">
     <view class="wx-body">
+      <!-- 目录管理的入口：系列、商品、材质 -->
+      <view class="wx-manage">
+        <button class="wx-btn-text" hover-class="wx-press" bindtap="goFamilies">系列管理</button>
+        <button class="wx-btn-text" hover-class="wx-press" bindtap="goProducts">商品管理</button>
+        <button class="wx-btn-text" hover-class="wx-press" bindtap="goMaterials">材质管理</button>
+      </view>
       <view class="wx-filter" aria-role="tablist" aria-label="按状态筛选">
         <button
           wx:for="{{tabs}}"
           wx:key="key"
           class="wx-ftab {{filter === item.key ? 'is-on' : ''}}"
-          hover-class="none"
+          hover-class="wx-press"
           bindtap="setFilter"
           data-key="{{item.key}}"
           aria-role="tab"
@@ -21,6 +27,7 @@
           <view class="wx-row-l">
             <view class="wx-no">No. {{item.no}} · {{item.seriesName}}</view>
             <view class="wx-small">{{item.name}}</view>
+            <view wx:if="{{item.traceCode}}" class="wx-caption wx-num">{{item.traceCode}}</view>
           </view>
           <view class="wx-row-a">
             <view class="wx-caption">{{item.statusText}}</view>

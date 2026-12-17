@@ -4,10 +4,16 @@
 const seeds = require("./mock-data");
 const fmt = require("./format");
 
-const KEY = "wuxiang.mock.v3";
+const KEY = "wuxiang.mock.v4";
 const LOCAL_USER = "local-user";
 const PAY_LIMIT = 15 * 60 * 1000;            // 未付款订单保留 15 分钟，超时关闭
 const AUTO_RECEIPT = 10 * 24 * 3600 * 1000;  // 发货后 10 天自动确认收货
+// 生产日期的写法和入档日期一样：2026.12.15
+const MADE_ON = /^\d{4}\.\d{2}\.\d{2}$/;
+// 溯源码：品类码-材质码-年月日-当天第几件，各段是字母或数字。手填的也按这个格式查
+const TRACE = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
+// 品类码、材质码：1 到 4 位字母或数字
+const SHORT_CODE = /^[A-Za-z0-9]{1,4}$/;
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const today = () => fmt.date(Date.now());
@@ -15,7 +21,8 @@ const uid = () => `local-${Date.now().toString(36)}${Math.floor(Math.random() * 
 const code4 = () => String(Math.floor(1000 + Math.random() * 9000));
 const digits = (v) => String(v || "").replace(/\D/g, "");
 const byId = (list, id) => list.find((x) => x._id === id);
-const seriesOf = (id) => seeds.series.find((s) => s._id === id) || null;
+const text = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+const bySort = (a, b) => a.sort - b.sort;
 
 function orderNo(ts, seq) {
   const t = new Date(ts);
@@ -55,7 +62,7 @@ function load() {
   } catch (e) {
     saved = null;
   }
-  if (saved && Array.isArray(saved.pieces) && Array.isArray(saved.orders) && Array.isArray(saved.addresses)) return saved;
+  if (saved && ["pieces", "orders", "addresses", "series", "families", "materials"].every((k) => Array.isArray(saved[k]))) return saved;
 
   const now = Date.now();
   const fresh = {
@@ -65,6 +72,10 @@ function load() {
     favorites: clone(seeds.favorites),
     user: clone(seeds.user),
     addresses: clone(seeds.addresses),
+    // 系列是界面最上层的分组，series 是商品（和云端集合同名），materials 是材质库。商家都能改，所以放进可变的 state
+    families: clone(seeds.families),
+    series: clone(seeds.series),
+    materials: clone(seeds.materials),
   };
   wx.setStorageSync(KEY, fresh);
   return fresh;
@@ -83,10 +94,10 @@ function statusOf(p) {
   return "pendingClaim";
 }
 
-// 买家看到的字段：不含认领码、主人、订单号；带上第一张图和系列名，页面用起来方便
-function publicPiece(p) {
+// 买家看到的字段：不含认领码、主人、订单号；带上第一张图和商品名，页面用起来方便
+function publicPiece(p, state) {
   const { claimCode, owner, orderId, images, seriesId, ...pub } = p;
-  const series = seriesOf(seriesId);
+  const series = byId(state.series, seriesId);
   return {
     ...pub,
     images: images.slice(),
@@ -99,8 +110,8 @@ function publicPiece(p) {
 }
 
 // 商家看到的字段：全量
-function adminPiece(p) {
-  const series = seriesOf(p.seriesId);
+function adminPiece(p, state) {
+  const series = byId(state.series, p.seriesId);
   return { ...p, image: (p.images && p.images[0]) || "", seriesName: series ? series.name : "", status: statusOf(p) };
 }
 
@@ -142,29 +153,219 @@ function finish(state, o, now) {
   }
 }
 
-// 系列列表：件数和价格区间从作品里算
-function seriesList(state) {
-  return seeds.series
-    .filter((s) => s.listed)
-    .sort((a, b) => a.sort - b.sort)
-    .map((s) => {
-      const list = state.pieces.filter((p) => p.seriesId === s._id).map((p) => ({ ...p, status: statusOf(p) }));
-      const sale = list.filter((p) => p.status === "sale");
-      const prices = sale.map((p) => p.priceFen);
-      const low = prices.length ? Math.min(...prices) : 0;
-      const high = prices.length ? Math.max(...prices) : 0;
-      return {
-        ...s,
-        pieceCount: list.length,
-        onSaleCount: sale.length,
-        collectedCount: list.filter((p) => p.status === "claimed").length,
-        priceText: prices.length ? (low === high ? `¥${fmt.yuan(low)}` : `¥${fmt.yuan(low)}–${fmt.yuan(high)}`) : "",
-      };
-    });
+// 系列列表：每个系列下有几个商品
+function familyList(state) {
+  return state.families.slice().sort(bySort).map((f) => ({ ...f, productCount: state.series.filter((s) => s.familyId === f._id).length }));
 }
+
+// 材质列表：每个材质有几件作品、被几个商品列为可定制
+function materialList(state) {
+  return state.materials.slice().sort(bySort).map((m) => ({
+    ...m,
+    pieceCount: state.pieces.filter((p) => (p.materialId || "") === m._id).length,
+    customCount: state.series.filter((s) => (s.customMaterialIds || []).includes(m._id)).length,
+  }));
+}
+
+// 商品给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算
+function publicSeries(state, s) {
+  const list = state.pieces.filter((p) => p.seriesId === s._id).map((p) => ({ ...p, status: statusOf(p) }));
+  const sale = list.filter((p) => p.status === "sale");
+  const prices = sale.map((p) => p.priceFen);
+  const low = prices.length ? Math.min(...prices) : 0;
+  const high = prices.length ? Math.max(...prices) : 0;
+  const family = byId(state.families, s.familyId);
+  const ids = s.customMaterialIds || [];
+  return {
+    ...s,
+    familyName: family ? family.name : "",
+    customMaterials: ids.map((id) => (byId(state.materials, id) || {}).name).filter(Boolean),
+    pieceCount: list.length,
+    onSaleCount: sale.length,
+    collectedCount: list.filter((p) => p.status === "claimed").length,
+    priceText: prices.length ? (low === high ? `¥${fmt.yuan(low)}` : `¥${fmt.yuan(low)}–${fmt.yuan(high)}`) : "",
+  };
+}
+
+const seriesList = (state) => state.series.filter((s) => s.listed).slice().sort(bySort).map((s) => publicSeries(state, s));
+
+// 商品页的材质筛选：这些作品按材质各有多少件。材质库里的排前面，对不上材质库的旧作品排在后面
+function materialCounts(state, pieces) {
+  const count = new Map();
+  pieces.forEach((p) => {
+    const key = p.materialId || p.material || "";
+    const item = count.get(key) || { _id: p.materialId || "", name: p.material || "", sort: 0, count: 0 };
+    item.count += 1;
+    count.set(key, item);
+  });
+  return Array.from(count.values())
+    .map((item) => Object.assign(item, { sort: (byId(state.materials, item._id) || { sort: 1e9 }).sort }))
+    .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+}
+
+// 按规则生成溯源码：品类码-材质码-年月日-当天第几件。「第几件」是这天全部作品一起数，编辑时不算自己。
+// 商品没有品类码、材质没有材质码时生成不了，返回空串
+function nextTrace(state, seriesId, materialId, madeOn, excludeId) {
+  const s = byId(state.series, seriesId);
+  const m = byId(state.materials, materialId);
+  const day = String(madeOn || "").replace(/\D/g, "").slice(2);
+  const seq = state.pieces.filter((p) => p._id !== excludeId && p.madeOn === madeOn).length + 1;
+  if (!s || !m || !SHORT_CODE.test(s.code || "") || !SHORT_CODE.test(m.code || "") || day.length !== 6) return { code: "", seq: 0 };
+  return { seq, code: `${s.code}-${m.code}-${day}-${String(seq).padStart(2, "0")}` };
+}
+
+// 手填的溯源码：查格式，查有没有被别的作品用了。没问题时返回空串
+function traceProblem(state, code, excludeId) {
+  if (!TRACE.test(code) || code.length < 4 || code.length > 32) return "溯源码只能是字母、数字和短横线，4 到 32 位";
+  const used = state.pieces.find((p) => p._id !== excludeId && p.traceCode === code);
+  return used ? `这个溯源码已经被 No. ${used.no} 用了` : "";
+}
+
+// 溯源码最后一段是数字的话，它就是当天的序号
+const seqOf = (code) => {
+  const m = /-(\d+)$/.exec(code || "");
+  return m ? Number(m[1]) : 0;
+};
 
 const fail = (code, msg) => ({ ok: false, code, msg });
 const ORDER = { sale: 0, pendingClaim: 1, sold: 2, claimed: 3 };
+
+// 商家的目录管理：系列、材质、商品的增改删和排序，外加溯源码预览。一个接口管，action 区分做哪件事
+function catalog(state, data) {
+  const now = Date.now();
+  const nextSort = (list) => Math.max(0, ...list.map((x) => x.sort || 0)) + 1;
+  switch (data.action) {
+    case "list":
+      return {
+        ok: true,
+        families: familyList(state),
+        materials: materialList(state),
+        series: state.series.slice().sort(bySort).map((s) => publicSeries(state, s)),
+      };
+
+    case "saveFamily": {
+      const name = text(data.name, 20);
+      if (!name) return fail("INVALID", "请填写系列名称");
+      if (state.families.some((f) => f._id !== data.id && f.name === name)) return fail("INVALID", "已经有这个系列了");
+      let id = data.id;
+      if (id) {
+        const old = byId(state.families, id);
+        if (!old) return fail("NOT_FOUND", "没有找到这个系列");
+        old.name = name;
+      } else {
+        id = uid();
+        state.families.push({ _id: id, name, sort: nextSort(state.families) });
+      }
+      save(state);
+      return { ok: true, families: familyList(state), id };
+    }
+
+    case "sortFamilies": {
+      (Array.isArray(data.ids) ? data.ids : []).forEach((id, i) => {
+        const f = byId(state.families, id);
+        if (f) f.sort = i + 1;
+      });
+      save(state);
+      return { ok: true, families: familyList(state) };
+    }
+
+    case "removeFamily": {
+      const i = state.families.findIndex((f) => f._id === data.id);
+      if (i < 0) return fail("NOT_FOUND", "没有找到这个系列");
+      if (state.series.some((s) => s.familyId === data.id)) return fail("INVALID", "这个系列下还有商品，先把商品移到别的系列");
+      state.families.splice(i, 1);
+      save(state);
+      return { ok: true, families: familyList(state) };
+    }
+
+    case "saveMaterial": {
+      const name = text(data.name, 12);
+      const code = text(data.code, 8).toUpperCase();
+      if (!name) return fail("INVALID", "请填写材质名称");
+      if (!SHORT_CODE.test(code)) return fail("INVALID", "材质码是 1 到 4 位字母或数字");
+      const sameName = state.materials.find((m) => m._id !== data.id && m.name === name);
+      if (sameName) return fail("INVALID", "材质库里已经有这个材质了");
+      const sameCode = state.materials.find((m) => m._id !== data.id && m.code === code);
+      if (sameCode) return fail("INVALID", `材质码 ${code} 已经给「${sameCode.name}」用了`);
+      let id = data.id;
+      if (id) {
+        const old = byId(state.materials, id);
+        if (!old) return fail("NOT_FOUND", "没有找到这个材质");
+        Object.assign(old, { name, code, updatedAt: now });
+        // 作品上的材质名称是同步过来的，这里跟着改
+        state.pieces.forEach((p) => {
+          if (p.materialId === id) p.material = name;
+        });
+      } else {
+        id = uid();
+        state.materials.push({ _id: id, name, code, sort: nextSort(state.materials), createdAt: now, updatedAt: now });
+      }
+      save(state);
+      return { ok: true, materials: materialList(state), id };
+    }
+
+    case "removeMaterial": {
+      const i = state.materials.findIndex((m) => m._id === data.id);
+      if (i < 0) return fail("NOT_FOUND", "没有找到这个材质");
+      if (state.pieces.some((p) => p.materialId === data.id)) return fail("INVALID", "还有作品用着这个材质，不能删");
+      if (state.series.some((s) => (s.customMaterialIds || []).includes(data.id))) return fail("INVALID", "有商品把它列为可定制的材质，先取消再删");
+      state.materials.splice(i, 1);
+      save(state);
+      return { ok: true, materials: materialList(state) };
+    }
+
+    case "saveSeries": {
+      const name = text(data.name, 20);
+      if (!name) return fail("INVALID", "请填写商品名称");
+      const code = text(data.code, 8).toUpperCase();
+      if (code && !SHORT_CODE.test(code)) return fail("INVALID", "品类码是 1 到 4 位字母或数字");
+      const familyId = data.familyId || "";
+      if (familyId && !byId(state.families, familyId)) return fail("INVALID", "请选择系列");
+      const fields = {
+        name,
+        code,
+        familyId,
+        // 关掉「可以定制」时不记材质：页面可能还带着以前勾过的
+        customMaterialIds: data.custom ? (Array.isArray(data.customMaterialIds) ? data.customMaterialIds : []).filter((id) => byId(state.materials, id)) : [],
+        custom: !!data.custom,
+        listed: data.listed === undefined ? true : !!data.listed,
+        intro: text(data.intro, 60),
+        story: text(data.story, 1000),
+        cover: text(data.cover, 200),
+      };
+      let id = data.id;
+      if (id) {
+        const old = byId(state.series, id);
+        if (!old) return fail("NOT_FOUND", "没有找到这个商品");
+        Object.assign(old, fields, { updatedAt: now });
+      } else {
+        id = uid();
+        state.series.push(Object.assign({ _id: id, sort: nextSort(state.series), createdAt: now, updatedAt: now }, fields));
+      }
+      save(state);
+      return { ok: true, series: publicSeries(state, byId(state.series, id)), id };
+    }
+
+    case "removeSeries": {
+      const i = state.series.findIndex((s) => s._id === data.id);
+      if (i < 0) return fail("NOT_FOUND", "没有找到这个商品");
+      if (state.pieces.some((p) => p.seriesId === data.id)) return fail("INVALID", "这个商品下还有作品，不能删");
+      state.series.splice(i, 1);
+      save(state);
+      return { ok: true };
+    }
+
+    // 溯源码预览：新建档案时，商品、材质、日期一变就问一次
+    case "trace": {
+      const madeOn = MADE_ON.test(data.madeOn || "") ? data.madeOn : today();
+      const next = nextTrace(state, data.seriesId, data.materialId, madeOn, data.excludeId);
+      return { ok: true, code: next.code, seq: next.seq };
+    }
+
+    default:
+      return fail("UNKNOWN", `未知的操作：${data.action}`);
+  }
+}
 
 function execute(name, data = {}) {
   const state = load();
@@ -184,23 +385,26 @@ function execute(name, data = {}) {
         pieces: state.pieces
           .filter((p) => statusOf(p) === "sale")
           .sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || a.no.localeCompare(b.no))
-          .map((p) => publicPiece(p)),
+          .map((p) => publicPiece(p, state)),
       };
 
+    // 商品页要两样：顶部的系列切换，和每个系列下的商品
     case "getSeries":
-      return { ok: true, series: seriesList(state) };
+      return { ok: true, families: familyList(state), series: seriesList(state) };
 
     case "getSeriesDetail": {
-      const s = seriesOf(data.id);
-      if (!s) return fail("NOT_FOUND", "没有找到这个系列");
+      const s = byId(state.series, data.id);
+      if (!s) return fail("NOT_FOUND", "没有找到这个商品");
+      const mine = state.pieces
+        .filter((p) => p.seriesId === s._id)
+        // 在售的排前面，其余按编号
+        .sort((a, b) => ORDER[statusOf(a)] - ORDER[statusOf(b)] || a.no.localeCompare(b.no));
       return {
         ok: true,
-        series: seriesList(state).find((x) => x._id === s._id) || Object.assign({}, s),
-        // 在售的排前面，其余按编号
-        pieces: state.pieces
-          .filter((p) => p.seriesId === s._id)
-          .sort((a, b) => ORDER[statusOf(a)] - ORDER[statusOf(b)] || a.no.localeCompare(b.no))
-          .map((p) => publicPiece(p)),
+        series: publicSeries(state, s),
+        pieces: mine.map((p) => publicPiece(p, state)),
+        // 材质筛选用：各材质有多少件
+        materials: materialCounts(state, mine),
       };
     }
 
@@ -210,7 +414,7 @@ function execute(name, data = {}) {
       const same = state.pieces.filter((x) => x.seriesId === p.seriesId && x._id !== p._id).slice(0, 4);
       return {
         ok: true,
-        piece: publicPiece(p),
+        piece: publicPiece(p, state),
         favorited: state.favorites.includes(p._id),
         sameSeries: same.map((x) => publicPiece(x, state)),
       };
@@ -219,13 +423,13 @@ function execute(name, data = {}) {
     case "getGallery":
       return {
         ok: true,
-        pieces: state.pieces.filter((p) => p.owner === LOCAL_USER).map((p) => publicPiece(p)),
+        pieces: state.pieces.filter((p) => p.owner === LOCAL_USER).map((p) => publicPiece(p, state)),
       };
 
     case "getFavorites":
       return {
         ok: true,
-        pieces: state.favorites.map((id) => byId(state.pieces, id)).filter(Boolean).map((p) => publicPiece(p)),
+        pieces: state.favorites.map((id) => byId(state.pieces, id)).filter(Boolean).map((p) => publicPiece(p, state)),
       };
 
     case "toggleFavorite": {
@@ -319,21 +523,41 @@ function execute(name, data = {}) {
       p.owner = LOCAL_USER;
       p.claimedAt = today();
       save(state);
-      return { ok: true, piece: publicPiece(p) };
+      return { ok: true, piece: publicPiece(p, state) };
     }
+
+    // ---------- 商家：目录（系列、材质、商品）----------
+    case "catalog":
+      return catalog(state, data);
 
     // ---------- 商家：作品 ----------
     case "listPieces":
-      return { ok: true, pieces: state.pieces.map(adminPiece).sort((a, b) => a.no.localeCompare(b.no)) };
+      return { ok: true, pieces: state.pieces.map((p) => adminPiece(p, state)).sort((a, b) => a.no.localeCompare(b.no)) };
 
     case "createPiece": {
       const d = data;
-      for (const key of ["name", "seriesId", "material", "highlight"]) {
+      for (const key of ["name", "seriesId", "highlight"]) {
         if (!d[key]) return fail("INVALID", `缺少必填字段 ${key}`);
       }
       const images = Array.isArray(d.images) ? d.images.filter(Boolean) : [];
       if (!images.length) return fail("INVALID", "请至少上传一张作品图");
-      if (!seriesOf(d.seriesId)) return fail("INVALID", "请选择系列");
+      const series = byId(state.series, d.seriesId);
+      if (!series) return fail("INVALID", "请选择商品");
+      // 材质从材质库里选，名称跟着同步过来
+      const material = d.materialId ? byId(state.materials, d.materialId) : null;
+      if (d.materialId && !material) return fail("INVALID", "请选择材质");
+      const materialName = material ? material.name : text(d.material, 12);
+      if (!materialName) return fail("INVALID", "请选择材质");
+      if (d.madeOn && !MADE_ON.test(d.madeOn)) return fail("INVALID", "生产日期的格式不对");
+      const madeOn = d.madeOn || today();
+      // 溯源码：商家填了就查格式和重复，没填就按规则生成
+      let traceCode = text(d.traceCode, 32);
+      if (traceCode) {
+        const problem = traceProblem(state, traceCode, "");
+        if (problem) return fail("INVALID", problem);
+      } else {
+        traceCode = nextTrace(state, series._id, material ? material._id : "", madeOn, "").code;
+      }
       const onSale = !!d.onSale;
       const priceFen = onSale ? Math.round(Number(d.priceFen) || 0) : 0;
       if (onSale && priceFen <= 0) return fail("INVALID", "上架出售的作品请填写价格");
@@ -344,7 +568,8 @@ function execute(name, data = {}) {
         no: String(maxNo + 1).padStart(4, "0"),
         seriesId: d.seriesId,
         name: d.name,
-        material: d.material,
+        materialId: material ? material._id : "",
+        material: materialName,
         size: d.size || "—",
         weight: d.weight || "—",
         craft: d.craft || "手工制作",
@@ -355,6 +580,9 @@ function execute(name, data = {}) {
         onSale,
         priceFen,
         archivedAt: today(),
+        madeOn,
+        traceCode,
+        seqOfDay: seqOf(traceCode),
         claimCode: code4(),
         owner: "",
         claimedAt: "",
@@ -362,17 +590,35 @@ function execute(name, data = {}) {
       };
       state.pieces.push(piece);
       save(state);
-      return { ok: true, piece: adminPiece(piece) };
+      return { ok: true, piece: adminPiece(piece, state) };
     }
 
     case "updatePiece": {
       const p = byId(state.pieces, data.id);
       if (!p) return fail("NOT_FOUND", "没有找到这份档案");
       const d = data.patch || {};
-      if (d.seriesId && !seriesOf(d.seriesId)) return fail("INVALID", "请选择系列");
+      if (d.seriesId && !byId(state.series, d.seriesId)) return fail("INVALID", "请选择商品");
       ["name", "seriesId", "material", "size", "weight", "craft", "highlight", "story"].forEach((k) => {
         if (d[k] !== undefined) p[k] = d[k];
       });
+      if (d.materialId) {
+        const material = byId(state.materials, d.materialId);
+        if (!material) return fail("INVALID", "请选择材质");
+        p.materialId = material._id;
+        p.material = material.name;
+      }
+      if (d.madeOn !== undefined) {
+        if (!MADE_ON.test(d.madeOn)) return fail("INVALID", "生产日期的格式不对");
+        p.madeOn = d.madeOn;
+      }
+      // 溯源码可以清空，也可以手填；手填的查格式，并查有没有被别的作品用了
+      if (d.traceCode !== undefined) {
+        const traceCode = text(d.traceCode, 32);
+        const problem = traceCode ? traceProblem(state, traceCode, p._id) : "";
+        if (problem) return fail("INVALID", problem);
+        p.traceCode = traceCode;
+        p.seqOfDay = seqOf(traceCode);
+      }
       if (Array.isArray(d.images)) {
         const images = d.images.filter(Boolean);
         if (!images.length) return fail("INVALID", "请至少保留一张作品图");
@@ -386,7 +632,7 @@ function execute(name, data = {}) {
       if (free && d.priceFen !== undefined) p.priceFen = Math.round(Number(d.priceFen) || 0);
       if (p.onSale && p.priceFen <= 0) return fail("INVALID", "上架出售的作品请填写价格");
       save(state);
-      return { ok: true, piece: adminPiece(p) };
+      return { ok: true, piece: adminPiece(p, state) };
     }
 
     case "revokeClaim": {

@@ -102,6 +102,9 @@ view, text, image, input, textarea, button, picker {
   text-align: left;
 }
 .wx-press { opacity: .82; }
+/* 按下的反馈换的是透明度（.wx-press / .wx-hover），所以 view 和 button 的透明度变化都跟着 100ms 过渡，按下去和松开都是渐变。
+   自己写了过渡的元素（按钮、图标按钮、开关、图片）以它们的为准 */
+view, button { transition: opacity var(--t-fast) var(--ease); }
 
 /* ---------- 文字 ---------- */
 .wx-display, .wx-no, .wx-h1, .wx-h2, .wx-price, .wx-lead {
@@ -233,9 +236,11 @@ view, text, image, input, textarea, button, picker {
   box-shadow: 0 0 0 0.5px var(--line-strong);
   color: var(--ink);
   line-height: 1;
+  transition: background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease), color var(--t-base) var(--ease), opacity var(--t-fast) var(--ease);
 }
 .wx-iconbtn::after { border: 0; }
-.wx-hover { opacity: .92; }
+/* 按下时暗 28%。原来的 8% 在触屏上基本看不出来 */
+.wx-hover { opacity: .72; }
 .wx-spinner {
   flex: none;
   width: 16px;
@@ -347,6 +352,8 @@ view, text, image, input, textarea, button, picker {
 .wx-input.is-focus { box-shadow: inset 0 -1px 0 var(--ink); }
 .wx-input.is-invalid { box-shadow: inset 0 -0.5px 0 var(--danger); }
 .wx-input.wx-area { height: auto; min-height: 120px; padding: 12px 0; line-height: 1.5; }
+/* 多行内容不编辑时用普通文字显示（保留换行）；点一下才换成输入框 */
+.wx-area-text { white-space: pre-wrap; word-break: break-all; }
 .wx-ph { color: var(--muted); }
 .wx-picker { display: flex; align-items: center; }
 .wx-picker.is-ph { color: var(--muted); }
@@ -452,6 +459,18 @@ view, text, image, input, textarea, button, picker {
 .wx-skel-line { height: 16px; margin-top: 12px; }
 .wx-skel-line.w60 { width: 60%; }
 .wx-skel-line.w40 { width: 40%; }
+/* 骨架屏的积木。展柜里的通栏图（商品封面、单件首图）和入藏页的方图就是深色展柜的底，不放 shimmer */
+.wx-skel-line.sm { height: 12px; margin-top: 8px; }
+.wx-skel-label { width: 28px; height: 18px; }
+.wx-skel-title { width: 60%; height: 24px; margin-top: 8px; }
+.wx-skel-price { width: 30%; height: 24px; margin-top: 16px; }
+.wx-skel-center { margin-right: auto; margin-left: auto; }
+.wx-skel-cover { aspect-ratio: 4 / 3; background: var(--vitrine); }
+.wx-skel-hero { aspect-ratio: 390 / 340; background: var(--vitrine); }
+.wx-skel-square { aspect-ratio: 1 / 1; background: var(--vitrine); }
+.wx-skel-avatar { flex: none; width: 64px; height: 64px; border-radius: var(--r-round); }
+/* 骨架屏换成内容时淡入。不用 both：填满以后动画会一直压着透明度，按下的反馈就看不出来了 */
+.wx-fade-in { animation: wx-fade var(--t-base) var(--ease); }
 
 /* ---------- 头像（我的、个人资料） ---------- */
 .wx-avatar {
@@ -465,7 +484,6 @@ view, text, image, input, textarea, button, picker {
   border-radius: 999px;
   background: var(--desk);
 }
-.wx-avatar image { display: block; width: 100%; height: 100%; }
 .wx-avatar-ph { color: var(--muted); }
 
 /* ---------- 区块标题（首页、系列、详情共用） ---------- */
@@ -529,16 +547,77 @@ view, text, image, input, textarea, button, picker {
   line-height: 44px;
   border: 0;
   border-radius: 0;
+  transition: color var(--t-base) var(--ease), opacity var(--t-fast) var(--ease);
 }
-.wx-ftab::after { border: 0; }
-/* 选中的页签：文字变深，底下一条 20×2 的短横，压在分隔线上 */
-.wx-ftab.is-on {
-  color: var(--ink);
-  background-image: linear-gradient(var(--ink), var(--ink));
-  background-repeat: no-repeat;
-  background-position: center bottom;
-  background-size: 20px 2px;
+/* 页签底下的短横画在 button::after 上（原本是 button 自带的那圈描边，这里把它改掉） */
+.wx-ftab::after {
+  content: "";
+  position: absolute;
+  top: auto;
+  left: 50%;
+  bottom: 0;
+  width: 20px;
+  height: 2px;
+  margin-left: -10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--t-base) var(--ease);
 }
+/* 选中的页签：文字变深，短横从中间展开，压在分隔线上 */
+.wx-ftab.is-on { color: var(--ink); }
+.wx-ftab.is-on::after { transform: scaleX(1); }
+/* 页签放不下时放进横向滚动区（我的订单、商品页的系列切换和材质筛选都用） */
+.wx-filter-scroll { width: 100%; white-space: nowrap; }
+/* 线画在里面：这个条在一个横向滚动区里，画在外面会被滚动区裁掉 */
+.wx-filter-tabs { display: inline-flex; padding: 0 20px; box-shadow: inset 0 -0.5px 0 var(--line); }
+/* 工作台里的管理入口：一行文字链接 */
+.wx-manage { display: flex; gap: 24px; margin: 0 20px; box-shadow: inset 0 -0.5px 0 var(--line); }
+/* 列表行右边的操作：小的文字按钮（改名、上移、删除） */
+.wx-row-acts { display: flex; flex: none; align-items: center; gap: 4px; }
+.wx-act {
+  min-width: 40px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 44px;
+  border: 0;
+  border-radius: 0;
+}
+.wx-act::after { border: 0; }
+.wx-act.is-danger { color: var(--danger); }
+.wx-act.is-off { opacity: .4; }
+/* 可点选的小标签：选中的描一圈实线。用在「可定制的材质」多选上 */
+.wx-chips { display: flex; flex-wrap: wrap; gap: 12px; }
+.wx-chip {
+  min-height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  background: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--line-strong);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 36px;
+  border: 0;
+  border-radius: 0;
+  transition: box-shadow var(--t-base) var(--ease), color var(--t-base) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.wx-chip::after { border: 0; }
+.wx-chip.is-on { box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+/* 输入框右边跟一个按钮（溯源码 + 按规则生成，名称 + 添加） */
+.wx-inline { display: flex; align-items: center; gap: 12px; }
+.wx-inline .wx-input { flex: 1; min-width: 0; }
+.wx-inline .wx-btn { flex: none; min-height: 44px; padding: 0 16px; font-size: 14px; letter-spacing: .04em; text-indent: .04em; }
+/* 管理页开头的一两句说明 */
+.wx-pageintro { margin: 16px 20px 0; }
+/* 表单最后那个危险操作：撤销认领、删除 */
+.wx-revoke { margin-top: 32px; padding-top: 20px; box-shadow: inset 0 0.5px 0 var(--line); }
+.wx-danger-text { color: var(--danger); }
 .wx-field-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
 /* 和开关同一行的标签不是标签，是一行说明 */
 .wx-field-row .wx-flabel { margin-bottom: 0; font-size: 16px; letter-spacing: 0; color: var(--ink); }

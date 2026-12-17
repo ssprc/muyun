@@ -20,27 +20,31 @@
     <view class="wx-clip">
       <view class="wx-body">
         <view class="wx-hero-full" bindtap="preview">
-          <image src="{{src}}" mode="aspectFill" />
+          <wimg src="{{src}}" mode="aspectFill" tall="{{115}}" />
         </view>
-        <view wx:if="{{piece.images.length > 1}}" class="wx-thumbs" aria-role="group" aria-label="作品图片">
-          <view
-            wx:for="{{piece.images}}"
-            wx:key="*this"
-            class="wx-thumb {{view === index ? 'is-on' : ''}}"
-            hover-class="none"
-            bindtap="setView"
-            data-index="{{index}}"
-            aria-role="button"
-            aria-label="第 {{index + 1}} 张"
-          >
-            <image src="{{item}}" mode="aspectFill" />
+        <!-- 缩略图：第一张正面，第二张反面 -->
+        <block wx:if="{{piece.images.length > 1}}">
+          <view class="wx-thumbs" aria-role="group" aria-label="作品图片">
+            <view
+              wx:for="{{piece.images}}"
+              wx:key="*this"
+              class="wx-thumb {{view === index ? 'is-on' : ''}}"
+              hover-class="wx-press"
+              bindtap="setView"
+              data-index="{{index}}"
+              aria-role="button"
+              aria-label="{{index === 0 ? '正面' : index === 1 ? '反面' : '第 ' + (index + 1) + ' 张'}}"
+            >
+              <wimg src="{{item}}" mode="aspectFill" />
+            </view>
           </view>
-        </view>
+          <view class="wx-thumbs-label wx-caption">{{viewLabel}}</view>
+        </block>
 
         <view class="wx-plate">
           <view class="wx-no">No. {{piece.no}}</view>
           <view class="wx-h1">{{piece.name}}</view>
-          <view class="wx-series-link" hover-class="wx-press" bindtap="goSeries" aria-role="button">{{piece.seriesName}} 系列<wicon name="chevron" size="14" /></view>
+          <view class="wx-series-link" hover-class="wx-press" bindtap="goSeries" aria-role="button">{{piece.seriesName}}<wicon name="chevron" size="14" /></view>
           <view wx:if="{{piece.status === 'sale'}}" class="wx-state sale">在售，仅此一件</view>
           <view wx:elif="{{piece.status === 'sold' || piece.status === 'pendingClaim'}}" class="wx-state">已售出</view>
           <view wx:else class="wx-state claimed"><wicon name="seal" size="14" />已入藏，{{piece.claimedAt}}</view>
@@ -59,10 +63,10 @@
           <view class="wx-p">{{piece.story}}</view>
         </view>
 
-        <!-- 同系列的其他作品 -->
+        <!-- 同款的其他单件 -->
         <view wx:if="{{sameSeries.length}}" class="wx-sec">
           <view class="wx-sec-h">
-            <view class="wx-label">同系列的其他作品</view>
+            <view class="wx-label">同款的其他单件</view>
             <view class="wx-more" hover-class="wx-press" bindtap="goSeries">全部<wicon name="chevron" size="16" /></view>
           </view>
           <view class="wx-grid">
@@ -85,6 +89,28 @@
         <wicon name="heart" size="20" />
       </button>
       <button wx:if="{{sellInApp && piece.status === 'sale'}}" class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="buy">购买此件</button>
+    </view>
+  </block>
+
+  <!-- 加载中：先摆一个空的展柜、三个缩略图和一张空展签。展柜是深色的，状态栏的白字有地方落 -->
+  <block wx:else>
+    <nav back onImage />
+    <view class="wx-clip">
+      <view class="wx-body">
+        <view class="wx-skel-hero"></view>
+        <!-- 缩略图的占位就是三个空的展柜 -->
+        <view class="wx-thumbs" aria-label="加载中">
+          <view wx:for="{{[1, 2, 3]}}" wx:key="*this" class="wx-thumb"></view>
+        </view>
+        <view class="wx-thumbs-label"><view class="wx-skel wx-skel-label"></view></view>
+        <view class="wx-plate">
+          <view class="wx-skel wx-skel-line sm w40"></view>
+          <view class="wx-skel wx-skel-title"></view>
+          <view class="wx-skel wx-skel-line w40"></view>
+          <view class="wx-skel wx-skel-line"></view>
+          <view class="wx-skel wx-skel-price"></view>
+        </view>
+      </view>
     </view>
   </block>
 </view>

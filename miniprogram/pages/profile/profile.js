@@ -16,31 +16,43 @@ const ORDER_STATES = [
 const maskPhone = (p) => (/^\d{11}$/.test(p || "") ? `${p.slice(0, 3)}****${p.slice(7)}` : p || "");
 
 createPage({
-  data: { user: { nickName: "", avatarUrl: "", phone: "" }, phoneText: "", owned: 0, orderStates: ORDER_STATES, isAdmin: false },
+  data: { loading: true, user: { nickName: "", avatarUrl: "", phone: "" }, phoneText: "", owned: 0, ownedReady: false, orderStates: ORDER_STATES, isAdmin: false },
 
   onShow() {
     this.load();
   },
 
-  async load() {
-    call("getUser")
-      .then(({ user }) => this.setData({ user, phoneText: maskPhone(user.phone) }))
+  load() {
+    // 资料和入藏数同时取
+    this.loadUser();
+    this.loadOwned();
+    call("adminCheck")
+      .then(({ isAdmin }) => this.setData({ isAdmin: !!isAdmin }))
       .catch(() => {});
+  },
+
+  // 资料到了才显示这一栏（之前是骨架屏），不用占位字先顶着
+  async loadUser() {
+    try {
+      await this.read("getUser", {}, ({ user }) => this.setData({ loading: false, user, phoneText: maskPhone(user.phone) }));
+    } catch (e) {
+      this.setData({ loading: false });
+    }
+  },
+
+  // 入藏的件数；站内交易开着时，还有订单四个状态各几单。读不到不阻塞页面
+  async loadOwned() {
     try {
       if (SELL_IN_APP) {
         const [{ pieces }, { orders }] = await Promise.all([call("getGallery"), call("getOrders")]);
         const count = (key) => orders.filter((o) => o.state === key).length;
-        this.setData({ owned: pieces.length, orderStates: ORDER_STATES.map((s) => Object.assign({}, s, { count: count(s.key) })) });
+        this.setData({ owned: pieces.length, ownedReady: true, orderStates: ORDER_STATES.map((s) => Object.assign({}, s, { count: count(s.key) })) });
       } else {
-        const { pieces } = await call("getGallery");
-        this.setData({ owned: pieces.length });
+        await this.read("getGallery", {}, ({ pieces }) => this.setData({ owned: pieces.length, ownedReady: true }));
       }
     } catch (e) {
       // 概况读不到不阻塞页面
     }
-    call("adminCheck")
-      .then(({ isAdmin }) => this.setData({ isAdmin: !!isAdmin }))
-      .catch(() => {});
   },
 
   goProfile() {

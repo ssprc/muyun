@@ -1,0 +1,96 @@
+<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+  <nav back title="{{id ? '编辑商品' : '新建商品'}}" />
+  <view class="wx-clip">
+    <view class="wx-body">
+      <view class="wx-form-section">
+        <view class="wx-field wx-field-first">
+          <view class="wx-flabel">名称</view>
+          <input class="wx-input" value="{{form.name}}" data-key="name" maxlength="20" placeholder="如：龟背竹杯垫" placeholder-class="wx-ph" bindinput="onField" />
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">所属系列</view>
+          <picker range="{{familyNames}}" value="{{familyIndex}}" bindchange="onFamily" disabled="{{!families.length}}">
+            <view class="wx-input wx-picker {{familyId ? '' : 'is-ph'}}">{{familyLabel || '选择系列'}}</view>
+          </picker>
+          <view wx:if="{{!families.length}}" class="wx-help wx-caption">
+            还没有系列。<button class="wx-btn-text" hover-class="wx-press" bindtap="goFamilies">去建一个</button>
+          </view>
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">品类码</view>
+          <input class="wx-input wx-num" value="{{code}}" bindinput="onCode" maxlength="4" placeholder="1 到 4 位字母或数字，如 BJ" placeholder-class="wx-ph" aria-label="品类码" />
+          <view class="wx-help wx-caption">进溯源码的第一段。同一个品类用同一个码。</view>
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">一句话介绍</view>
+          <input class="wx-input" value="{{form.intro}}" data-key="intro" maxlength="60" placeholder="商品页上的一句介绍" placeholder-class="wx-ph" bindinput="onField" />
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">来历</view>
+          <!-- 多行输入框在苹果手机上是原生组件，一直放在页面上会挡住底下按钮的点击。平时用普通文字显示，点进去编辑时才换成输入框 -->
+          <textarea wx:if="{{editingStory}}" class="wx-input wx-area" value="{{form.story}}" data-key="story" maxlength="1000" placeholder="这个器型的来历、设计心思" placeholder-class="wx-ph" focus="{{true}}" bindinput="onField" bindblur="onAreaBlur" />
+          <view wx:else class="wx-input wx-area wx-area-text {{form.story ? '' : 'wx-ph'}}" hover-class="wx-press" bindtap="editStory" aria-role="textbox" aria-label="来历，点按编辑">{{form.story || '这个器型的来历、设计心思'}}</view>
+        </view>
+        <view class="wx-field">
+          <view class="wx-flabel">封面图</view>
+          <view class="wx-cover">
+            <view wx:if="{{form.cover}}" class="wx-img" hover-class="wx-press" bindtap="pickCover" aria-role="button" aria-label="更换封面图">
+              <image src="{{form.cover}}" mode="aspectFill" />
+            </view>
+            <view wx:else class="wx-cover-add" hover-class="wx-press" bindtap="pickCover" aria-role="button" aria-label="添加封面图">
+              <wicon name="plus" size="20" />
+              <view class="wx-cover-label">{{uploading ? '上传中' : '拍照或从相册选'}}</view>
+            </view>
+          </view>
+          <view class="wx-help wx-caption">商品列表和商品页用的图，正方形。点一下可以更换。</view>
+        </view>
+
+        <view class="wx-field-row">
+          <view class="wx-flabel">在商品页显示</view>
+          <view class="wx-switch {{listed ? 'on' : ''}}" hover-class="none" bindtap="toggleListed" aria-role="switch" aria-checked="{{listed}}">
+            <view class="wx-switch-track"></view>
+            <view class="wx-switch-knob"></view>
+          </view>
+        </view>
+
+        <view class="wx-field-row">
+          <view class="wx-flabel">可以定制</view>
+          <view class="wx-switch {{custom ? 'on' : ''}}" hover-class="none" bindtap="toggleCustom" aria-role="switch" aria-checked="{{custom}}">
+            <view class="wx-switch-track"></view>
+            <view class="wx-switch-knob"></view>
+          </view>
+        </view>
+        <view wx:if="{{custom}}" class="wx-field">
+          <view class="wx-flabel">能做的材质</view>
+          <view class="wx-chips">
+            <button
+              wx:for="{{materials}}"
+              wx:key="_id"
+              class="wx-chip {{item.on ? 'is-on' : ''}}"
+              hover-class="wx-press"
+              bindtap="toggleMaterial"
+              data-id="{{item._id}}"
+              aria-role="checkbox"
+              aria-checked="{{item.on}}"
+            >{{item.name}}</button>
+          </view>
+          <view wx:if="{{!materials.length}}" class="wx-help wx-caption">
+            还没有材质。<button class="wx-btn-text" hover-class="wx-press" bindtap="goMaterials">去加一个</button>
+          </view>
+          <view wx:else class="wx-help wx-caption">商品页上会标出「可定制」，并列出这些材质。</view>
+        </view>
+
+        <view wx:if="{{id && !pieceCount}}" class="wx-revoke">
+          <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="remove">删除这个商品</button>
+        </view>
+        <view wx:elif="{{id}}" class="wx-help wx-caption wx-remove-note">下面还有 {{pieceCount}} 件作品，这个商品不能删。</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="wx-foot">
+    <button class="wx-btn wx-btn-primary wx-btn-block {{saving || uploading ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{saving || uploading}}" bindtap="save">
+      <view wx:if="{{saving || uploading}}" class="wx-spinner"></view>{{id ? '保存修改' : '新建商品'}}
+    </button>
+  </view>
+</view>

@@ -1,0 +1,3 @@
+/* 商家 · 系列管理 */
+.wx-addrow { margin-top: 16px; }
+.wx-row-l .wx-small { margin-top: 0; }

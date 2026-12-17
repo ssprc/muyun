@@ -1,4 +1,4 @@
-// 作品详情（单件）：图片、展签、档案、物语；收藏、分享、购买；同系列的其他作品。
+// 作品详情（单件）：图片（第一张正面、第二张反面）、展签、档案（含溯源）、物语；收藏、分享、购买；同款的其他单件。
 // 首图压在状态栏下面，返回键浮在图上。站内交易关着时（utils/config.js 的 SELL_IN_APP）没有购买按钮。
 const { call } = require("../../utils/api");
 const { createPage, toast } = require("../../utils/page");
@@ -14,6 +14,8 @@ const NOTE = {
   mine: "这件作品在你的展馆里。",
   other: "这件作品已入藏。完整的档案只在主人的展馆里展示。",
 };
+// 图片的顺序：第 1 张正面，第 2 张反面，再往后是旧档案留下的
+const sideOf = (i) => (i === 0 ? "正面" : i === 1 ? "反面" : `第 ${i + 1} 张`);
 
 createPage(
   {
@@ -22,6 +24,7 @@ createPage(
       notFound: false,
       view: 0,
       src: "",
+      viewLabel: "正面",
       favorited: false,
       sameSeries: [],
       specs: [],
@@ -33,42 +36,51 @@ createPage(
       this.id = options.id;
     },
 
-    onShow() {
-      this.load();
-    },
+  onShow() {
+    this.load();
+  },
 
-    async load() {
-      try {
-        const { piece, favorited, sameSeries } = await call("getPiece", { id: this.id });
-        const images = piece.images && piece.images.length ? piece.images : [piece.image];
-        // 回到页面时保留原来在看的那张
-        const keep = images[this.data.view] ? this.data.view : 0;
-        this.setData({
-          piece: Object.assign({}, piece, { images }),
-          notFound: false,
-          view: keep,
-          src: images[keep],
-          favorited: !!favorited,
-          sameSeries: decorate(sameSeries),
-          priceText: fmt.yuan(piece.priceFen),
-          specs: [
-            { k: "系列", v: piece.seriesName },
-            { k: "木种", v: piece.material },
-            { k: "工艺", v: piece.craft },
-            { k: "尺寸", v: `${piece.size}，${piece.weight}` },
-            { k: "入档", v: piece.archivedAt },
-          ],
-          note: piece.status === "claimed" ? (piece.mine ? NOTE.mine : NOTE.other) : NOTE[piece.status] || "",
-        });
-      } catch (e) {
-        this.setData({ notFound: true });
-      }
-    },
+  async load() {
+    try {
+      await this.read("getPiece", { id: this.id }, (r) => this.render(r));
+    } catch (e) {
+      // 页面上已经有这件作品（刷新没成功）就保持原样，只有什么都没有时才显示没找到
+      if (!this.data.piece) this.setData({ notFound: true });
+    }
+  },
 
-    setView(e) {
+  render({ piece, favorited, sameSeries }) {
+    const images = piece.images && piece.images.length ? piece.images : [piece.image];
+    // 回到页面时保留原来在看的那张
+    const keep = images[this.data.view] ? this.data.view : 0;
+    // 档案：溯源码、生产日期和当天第几件，旧作品没有这两项就不写
+    const specs = [
+      { k: "商品", v: piece.seriesName },
+      { k: "材质", v: piece.material },
+      { k: "工艺", v: piece.craft },
+      { k: "尺寸", v: `${piece.size}，${piece.weight}` },
+    ];
+    if (piece.traceCode) specs.push({ k: "溯源码", v: piece.traceCode });
+    if (piece.madeOn) specs.push({ k: "生产", v: piece.seqOfDay ? `${piece.madeOn}，当天第 ${piece.seqOfDay} 件` : piece.madeOn });
+    specs.push({ k: "入档", v: piece.archivedAt });
+    this.setData({
+      piece: Object.assign({}, piece, { images }),
+      notFound: false,
+      view: keep,
+      src: images[keep],
+      viewLabel: sideOf(keep),
+      favorited: !!favorited,
+      sameSeries: decorate(sameSeries),
+      priceText: fmt.yuan(piece.priceFen),
+      specs,
+      note: piece.status === "claimed" ? (piece.mine ? NOTE.mine : NOTE.other) : NOTE[piece.status] || "",
+    });
+  },
+
+  setView(e) {
       const view = Number(e.currentTarget.dataset.index);
       const src = this.data.piece.images[view];
-      if (src) this.setData({ view, src });
+      if (src) this.setData({ view, src, viewLabel: sideOf(view) });
     },
 
     // 点大图看原图

@@ -19,7 +19,7 @@
     <view class="wx-clip">
       <view class="wx-body">
         <view class="wx-row is-total" hover-class="wx-press" bindtap="openDetail">
-          <view class="wx-img"><image src="{{piece.image}}" mode="aspectFill" /></view>
+          <view class="wx-img"><wimg src="{{piece.image}}" mode="aspectFill" /></view>
           <view class="wx-row-l">
             <view class="wx-no">No. {{piece.no}}</view>
             <view class="wx-small">{{piece.name}}</view>
@@ -36,8 +36,8 @@
             <view class="wx-small">{{address.name}}　{{address.phone}}</view>
             <view class="wx-p">{{address.region}} {{address.detail}}</view>
             <view class="wx-addr-acts">
-              <button class="wx-btn-text" hover-class="none" bindtap="editAddress">修改</button>
-              <button class="wx-btn-text" hover-class="none" bindtap="pickAddress">切换</button>
+              <button class="wx-btn-text" hover-class="wx-press" bindtap="editAddress">修改</button>
+              <button class="wx-btn-text" hover-class="wx-press" bindtap="pickAddress">切换</button>
             </view>
           </view>
 
@@ -98,7 +98,7 @@
             </view>
             <view class="wx-addr-actions">
               <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="saveAddress">保存</button>
-              <button wx:if="{{address}}" class="wx-btn-text" hover-class="none" bindtap="toggleEdit">取消</button>
+              <button wx:if="{{address}}" class="wx-btn-text" hover-class="wx-press" bindtap="toggleEdit">取消</button>
             </view>
           </view>
 

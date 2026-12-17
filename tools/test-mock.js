@@ -45,6 +45,11 @@ const failsWith = (promise, code) =>
       return e;
     }
   );
+// 今天的日期写成溯源码里的样子：年月日各两位，2026.12.16 → 261216。按本地时间算，和 mock 里的今天一致
+const todayCode = () => {
+  const t = new Date();
+  return `${String(t.getFullYear()).slice(2)}${String(t.getMonth() + 1).padStart(2, "0")}${String(t.getDate()).padStart(2, "0")}`;
+};
 
 (async () => {
   await test("首页：轮播图 + 在售作品，镇馆的排最前", async () => {
@@ -71,6 +76,69 @@ const failsWith = (promise, code) =>
     assert.strictEqual(series.name, "龟背竹杯垫");
     assert.deepStrictEqual(pieces.map((p) => p.status), ["sale", "sale", "claimed"]);
     await failsWith(call("getSeriesDetail", { id: "nope" }), "NOT_FOUND");
+  });
+
+  await test("商品页的材质筛选数据：各材质有多少件，材质库里的排前面；系列列表带着商品数", async () => {
+    const { families, materials, series } = await call("getSeriesDetail", { id: "s-guibeizhu" });
+    assert.deepStrictEqual(materials.map((m) => [m.name, m.count]), [["大红酸枝", 2], ["微凹黄檀", 1]]);
+    assert.deepStrictEqual([series.familyName, series.customMaterials], ["红木×热植", ["大红酸枝", "微凹黄檀"]]);
+    assert.deepStrictEqual((await call("getSeries")).families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]]);
+  });
+
+  await test("商家：目录管理——系列的增改删和排序，材质的增改删，商品的增改删；重名的和被占用的会被拦下", async () => {
+    const first = await call("catalog", { action: "list" });
+    assert.deepStrictEqual(first.families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]]);
+    assert.deepStrictEqual(first.materials.map((m) => [m.name, m.code, m.pieceCount, m.customCount]), [["大红酸枝", "DHS", 3, 1], ["微凹黄檀", "WAH", 2, 1], ["交趾黄檀", "JZH", 1, 0]]);
+    assert.deepStrictEqual(first.series.map((s) => [s.name, s.familyName]), [["龟背竹杯垫", "红木×热植"], ["茶则", "红木×文玩"], ["镇纸", "红木×文玩"], ["香插", "红木×文玩"]]);
+    assert.deepStrictEqual([first.series[0].code, first.series[0].custom, first.series[0].customMaterials], ["BJ", true, ["大红酸枝", "微凹黄檀"]]);
+
+    // 系列：重名不行，下面还有商品的不能删
+    await failsWith(call("catalog", { action: "saveFamily", name: "红木×文玩" }), "INVALID");
+    await failsWith(call("catalog", { action: "saveFamily", name: " " }), "INVALID");
+    const added = await call("catalog", { action: "saveFamily", name: "红木×茶事" });
+    const tea = added.id;
+    assert.deepStrictEqual(added.families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1], ["红木×茶事", 0]]);
+    await failsWith(call("catalog", { action: "removeFamily", id: "f-wenwan" }), "INVALID");
+    await call("catalog", { action: "saveFamily", id: tea, name: "红木×茶器" });
+    const sorted = await call("catalog", { action: "sortFamilies", ids: [tea, "f-rezhi", "f-wenwan"] });
+    assert.deepStrictEqual(sorted.families.map((f) => f.name), ["红木×茶器", "红木×热植", "红木×文玩"]);
+    await call("catalog", { action: "removeFamily", id: tea });
+    await failsWith(call("catalog", { action: "removeFamily", id: tea }), "NOT_FOUND");
+    await call("catalog", { action: "sortFamilies", ids: ["f-wenwan", "f-rezhi"] });
+
+    // 材质：名称和材质码都不能重复，材质码不分大小写；改名后作品上的材质名称跟着改
+    await failsWith(call("catalog", { action: "saveMaterial", name: "绿檀" }), "INVALID");
+    await failsWith(call("catalog", { action: "saveMaterial", name: "绿檀", code: "TOOLONG" }), "INVALID");
+    await failsWith(call("catalog", { action: "saveMaterial", name: "大红酸枝", code: "LT" }), "INVALID");
+    await failsWith(call("catalog", { action: "saveMaterial", name: "绿檀", code: "dhs" }), "INVALID");
+    const green = await call("catalog", { action: "saveMaterial", name: "绿檀", code: "lt" });
+    const greenId = green.id;
+    assert.deepStrictEqual(green.materials.map((m) => [m.name, m.code]), [["大红酸枝", "DHS"], ["微凹黄檀", "WAH"], ["交趾黄檀", "JZH"], ["绿檀", "LT"]]);
+    await call("catalog", { action: "saveMaterial", id: "m-jzh", name: "交趾黄檀（老料）", code: "JZH" });
+    assert.strictEqual(piece("0003").material, "交趾黄檀（老料）", "作品上的材质名称同步了");
+    await failsWith(call("catalog", { action: "removeMaterial", id: "m-jzh" }), "INVALID");
+    // 有商品把它列为可定制的材质时也不能删
+    await call("catalog", { action: "saveSeries", id: "s-chaze", name: "茶则", familyId: "f-wenwan", code: "CZ", custom: true, customMaterialIds: [greenId] });
+    assert.deepStrictEqual((await call("getSeriesDetail", { id: "s-chaze" })).series.customMaterials, ["绿檀"]);
+    await failsWith(call("catalog", { action: "removeMaterial", id: greenId }), "INVALID");
+    // 关掉「可以定制」再保存：页面可能还带着原来勾的材质，这里不能记下来
+    const off = await call("catalog", { action: "saveSeries", id: "s-chaze", name: "茶则", familyId: "f-wenwan", code: "CZ", customMaterialIds: [greenId] });
+    assert.deepStrictEqual([off.series.custom, off.series.customMaterialIds, off.series.customMaterials], [false, [], []], "关掉可定制以后，勾过的材质不再跟着商品");
+    await call("catalog", { action: "removeMaterial", id: greenId });
+
+    // 商品：可定制的材质只认材质库里有的；下面还有作品的不能删
+    const base = { action: "saveSeries", name: "杯托", familyId: "f-wenwan", code: "bt", intro: "托住杯子，也托住一滴水", custom: true, customMaterialIds: ["m-wah", "nope"], listed: false };
+    await failsWith(call("catalog", { ...base, familyId: "nope" }), "INVALID");
+    await failsWith(call("catalog", { ...base, code: "五个字的码" }), "INVALID");
+    const made = await call("catalog", base);
+    assert.deepStrictEqual([made.series.name, made.series.code, made.series.listed, made.series.customMaterials, made.series.familyName, made.series.sort], ["杯托", "BT", false, ["微凹黄檀"], "红木×文玩", 5]);
+    assert.deepStrictEqual((await call("getSeries")).series.map((s) => s.name), ["龟背竹杯垫", "茶则", "镇纸", "香插"], "没显示的商品买家看不到");
+    await call("catalog", { ...base, id: made.id, listed: true });
+    assert.strictEqual((await call("getSeries")).series[4].name, "杯托");
+    await failsWith(call("catalog", { action: "removeSeries", id: "s-chaze" }), "INVALID");
+    await call("catalog", { action: "removeSeries", id: made.id });
+    await failsWith(call("catalog", { action: "removeSeries", id: made.id }), "NOT_FOUND");
+    await failsWith(call("catalog", { action: "nope" }), "UNKNOWN");
   });
 
   await test("作品详情：带系列、收藏状态、同系列", async () => {
@@ -237,10 +305,11 @@ const failsWith = (promise, code) =>
     await failsWith(call("createPiece", { name: "茶针", seriesId: "nope", material: "木", highlight: "细", images: ["/images/tea-scoop.jpg"] }), "INVALID");
     await failsWith(call("createPiece", { name: "茶针", seriesId: "s-chaze", material: "木", highlight: "细", images: [] }), "INVALID");
     const { piece: created } = await call("createPiece", {
-      seriesId: "s-chaze", name: "茶针 · 一寸", material: "微凹黄檀", highlight: "细", images: ["/images/tea-scoop.jpg", "/images/grain-macro.jpg"], onSale: true, priceFen: 8800, featured: true,
+      seriesId: "s-chaze", name: "茶针 · 一寸", materialId: "m-wah", highlight: "细", images: ["/images/tea-scoop.jpg", "/images/grain-macro.jpg"], onSale: true, priceFen: 8800, featured: true,
     });
     assert.strictEqual(created.no, "0009");
     assert.strictEqual(created.seriesName, "茶则");
+    assert.deepStrictEqual([created.material, created.materialId, created.traceCode], ["微凹黄檀", "m-wah", `CZ-WAH-${todayCode()}-01`], "材质名称从材质库同步过来，溯源码按规则生成");
     assert.strictEqual(created.image, "/images/tea-scoop.jpg");
     assert.strictEqual(piece("0007").featured, false, "首页首位只有一件");
     await failsWith(call("updatePiece", { id: created._id, patch: { onSale: true, priceFen: 0 } }), "INVALID");
@@ -267,6 +336,35 @@ const failsWith = (promise, code) =>
     const { orders } = await call("listOrders");
     assert.ok(orders.length >= 6);
     assert.ok(orders.every((o) => o.piece && o.piece.no && o.amountFen > 0 && !("user" in o)));
+  });
+
+  await test("商家：溯源码——预览按规则算，没填就自动生成，手填的查格式和重复；材质和日期不对会被拦下", async () => {
+    // 用一个肯定没用过的日期：前面的测试今天已经建过作品，当天的序号不是从 01 开始
+    const day = "2031.02.03";
+    const preview = await call("catalog", { action: "trace", seriesId: "s-chaze", materialId: "m-wah", madeOn: day });
+    assert.deepStrictEqual([preview.code, preview.seq], ["CZ-WAH-310203-01", 1]);
+    assert.deepStrictEqual(await call("catalog", { action: "trace", seriesId: "s-guibeizhu", materialId: "m-wah", madeOn: "2026.10.12" }), { ok: true, code: "BJ-WAH-261012-02", seq: 2 }, "那天已经有一件，接着数");
+    assert.strictEqual((await call("catalog", { action: "trace", seriesId: "s-chaze", materialId: "m-wah", madeOn: "2026.10.16", excludeId: "local-0005" })).seq, 1, "正在编辑的那件不算进当天的数");
+
+    const base = { seriesId: "s-chaze", name: "茶则 · 素", highlight: "素面", images: ["/images/tea-scoop.jpg", "/images/grain-macro.jpg"] };
+    const { piece: one } = await call("createPiece", { ...base, materialId: "m-wah", madeOn: day });
+    assert.deepStrictEqual([one.traceCode, one.seqOfDay, one.material, one.materialId], ["CZ-WAH-310203-01", 1, "微凹黄檀", "m-wah"]);
+    const { piece: two } = await call("createPiece", { ...base, seriesId: "s-guibeizhu", materialId: "m-dhs", madeOn: day });
+    assert.strictEqual(two.traceCode, "BJ-DHS-310203-02", "同一天再来一件，序号接着数，不分品类");
+    assert.strictEqual((await call("getPiece", { id: two._id })).piece.traceCode, "BJ-DHS-310203-02", "买家看得到溯源码");
+    await failsWith(call("createPiece", { ...base, materialId: "m-wah", traceCode: "BJ-DHS-310203-02" }), "INVALID");
+    await failsWith(call("createPiece", { ...base, materialId: "m-wah", traceCode: "有 空格" }), "INVALID");
+    await failsWith(call("createPiece", { ...base, materialId: "m-wah", traceCode: "ab" }), "INVALID");
+    await failsWith(call("createPiece", { ...base, materialId: "m-wah", madeOn: "2026-12-16" }), "INVALID");
+    await failsWith(call("createPiece", { ...base, materialId: "nope" }), "INVALID");
+    await failsWith(call("createPiece", { ...base }), "INVALID");
+
+    const { piece: edited } = await call("updatePiece", { id: two._id, patch: { materialId: "m-jzh", madeOn: "2026.12.17", traceCode: "BJ-JZH-261217-01" } });
+    assert.deepStrictEqual([edited.material, edited.traceCode, edited.seqOfDay], ["交趾黄檀（老料）", "BJ-JZH-261217-01", 1]);
+    await failsWith(call("updatePiece", { id: two._id, patch: { traceCode: "CZ-WAH-310203-01" } }), "INVALID");
+    await call("updatePiece", { id: two._id, patch: { traceCode: "BJ-JZH-261217-01" } });
+    const { piece: cleared } = await call("updatePiece", { id: two._id, patch: { traceCode: "" } });
+    assert.deepStrictEqual([cleared.traceCode, cleared.seqOfDay], ["", 0], "溯源码可以清空");
   });
 
   await test("未知接口会报错", async () => {

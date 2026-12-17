@@ -33,12 +33,14 @@ const SYSTEM = [
 function ask(input) {
   const facts = [
     input.name && `名称：${input.name}`,
-    input.seriesName && `系列：${input.seriesName}`,
-    input.material && `木种：${input.material}`,
+    input.seriesName && `商品：${input.seriesName}`,
+    input.material && `材质：${input.material}`,
     input.craft && `工艺：${input.craft}`,
   ].filter(Boolean);
   return [
     "请为图片里的这件作品写两段文字。只输出一个 JSON 对象，不要加任何说明。",
+    // 商家每件拍正面、反面两张；第三张起是旧档案留下的补充图
+    "图片的顺序：第一张是作品的正面，第二张是反面（如果有）。正反面的纹理可能不同，写的时候以正面为主，反面作为补充。",
     facts.length ? `商家给出的信息（以此为准）：\n${facts.join("\n")}` : "",
     '{"highlight": "一句亮点，不超过 30 字，写它最值得注意的一处", "story": "物语，120 到 220 字，讲用料、形制、手作的痕迹和使用时的感受，不分段"}',
   ]

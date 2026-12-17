@@ -2,11 +2,19 @@
   <nav back title="商品收藏" />
   <view class="wx-clip">
     <view class="wx-body">
-      <view wx:if="{{pieces.length}}" class="wx-grid wx-fav-grid">
+      <view wx:if="{{pieces.length}}" class="wx-grid wx-fav-grid wx-fade-in">
         <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />
       </view>
 
-      <view wx:elif="{{!loading}}" class="wx-empty">
+      <!-- 加载中：先摆四个卡片的骨架 -->
+      <view wx:elif="{{loading}}" class="wx-grid" aria-label="加载中">
+        <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="wx-card">
+          <view class="wx-skel wx-skel-img"></view>
+          <view class="wx-card-l"><view class="wx-skel wx-skel-line w60"></view></view>
+        </view>
+      </view>
+
+      <view wx:else class="wx-empty wx-fade-in">
         <wicon name="heart" size="56" class="wx-empty-ic" />
         <view class="wx-h2">还没有收藏</view>
         <view class="wx-p">在作品详情页点一下心形，喜欢的那件就会留在这里。</view>

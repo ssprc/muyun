@@ -7,7 +7,7 @@
           wx:for="{{tabs}}"
           wx:key="key"
           class="wx-ftab {{filter === item.key ? 'is-on' : ''}}"
-          hover-class="none"
+          hover-class="wx-press"
           bindtap="setFilter"
           data-key="{{item.key}}"
           aria-role="tab"

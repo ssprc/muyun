@@ -217,8 +217,8 @@ function applyImage(el, o, n) {
   const mode = a.mode || "scaleToFill";
   if (!o || (oa.mode || "scaleToFill") !== mode) el.setAttribute("mode", mode);
   const src = resolveSrc(a.src, n.ctx);
+  n.__src = src; // on every vnode: left unset when unchanged, the next patch would re-apply the src and fire `load` again
   if (!o || src !== o.__src) {
-    n.__src = src;
     if (src) img.setAttribute("src", src);
     else img.removeAttribute("src");
   }

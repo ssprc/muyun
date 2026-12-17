@@ -1,5 +1,5 @@
 // 打包一次性的初始化云函数 initDemo，把一个空的云环境变成可以联调的状态。
-// 它做的事：建 8 个集合、把演示图片传到云存储、写入演示数据。内容和本地演示是同一批：
+// 它做的事：建 10 个集合、把演示图片传到云存储、写入演示数据。内容和本地演示是同一批：
 // 文字来自 cloud/seed/，图片来自 utils/mock-data.js 里每件作品、每张轮播图用的 images/。
 // 写进去的演示数据都带 demo: true，以后在控制台里按这个字段就能把它们找出来。
 //
@@ -34,7 +34,10 @@ function build(outDir) {
     return file;
   };
 
-  const series = readJsonl("series.json").map((s) => ({ _id: s._id, doc: { ...rest(s, "_id"), demo: true } }));
+  const catalog = (file) => readJsonl(file).map((x) => ({ _id: x._id, doc: { ...rest(x, "_id"), demo: true } }));
+  const families = catalog("families.json");
+  const materials = catalog("materials.json");
+  const series = catalog("series.json");
 
   const mockPieces = new Map(mock.pieces.map((p) => [p.no, p]));
   const pieces = readJsonl("pieces.json").map((p) => {
@@ -58,13 +61,13 @@ function build(outDir) {
   fs.mkdirSync(path.join(dir, "images"), { recursive: true });
   images.forEach((file) => fs.copyFileSync(path.join(ROOT, "images", file), path.join(dir, "images", file)));
   fs.copyFileSync(path.join(__dirname, "index.js"), path.join(dir, "index.js"));
-  fs.writeFileSync(path.join(dir, "seed.js"), `module.exports = ${JSON.stringify({ series, pieces, banners }, null, 2)};\n`);
+  fs.writeFileSync(path.join(dir, "seed.js"), `module.exports = ${JSON.stringify({ families, materials, series, pieces, banners }, null, 2)};\n`);
   // 口令只在打包时生成，不进仓库
   const token = crypto.randomBytes(16).toString("hex");
   fs.writeFileSync(path.join(dir, "token.js"), `module.exports = { VALUE: "${token}" };\n`);
   fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "initDemo", version: "1.0.0", main: "index.js", dependencies: { "wx-server-sdk": "~2.6.3" } }, null, 2) + "\n");
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ timeout: 60 }, null, 2) + "\n");
-  return { dir, file: path.join(dir, "index.js"), token, images: images.size, pieces: pieces.length, banners: banners.length };
+  return { dir, file: path.join(dir, "index.js"), token, images: images.size, families: families.length, materials: materials.length, pieces: pieces.length, banners: banners.length };
 }
 
 module.exports = { build };
@@ -76,6 +79,6 @@ if (require.main === module) {
   const out = build(path.join(os.tmpdir(), "wx-cloud-init-init"));
   console.log(`函数目录：${out.dir}`);
   console.log(`口令：${out.token}`);
-  console.log(`演示数据：${out.pieces} 件作品、${out.banners} 张轮播图，图片 ${out.images} 个`);
+  console.log(`演示数据：${out.families} 个系列、${out.materials} 种材质、${out.pieces} 件作品、${out.banners} 张轮播图，图片 ${out.images} 个`);
   console.log(`部署：${cli} cloud functions deploy --env ${CLOUD_ENV} --paths ${out.dir} --appid ${project.appid} --remote-npm-install`);
 }

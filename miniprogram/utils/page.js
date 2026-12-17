@@ -1,5 +1,6 @@
 const theme = require("./theme");
 const layout = require("./layout");
+const api = require("./api");
 const { SELL_IN_APP } = require("./config");
 
 /**
@@ -10,6 +11,18 @@ const { SELL_IN_APP } = require("./config");
 function createPage(config, opts = {}) {
   const scope = () => Object.assign({ theme: theme.getTheme(), sellInApp: SELL_IN_APP }, layout.get());
   config.data = Object.assign(scope(), config.data || {});
+
+  // 页面读数据都走它：先出缓存、后台刷新，数据没变不重画。见 utils/api.js 的 read
+  config.read = function (name, data, render) {
+    return api.read(this, name, data, render);
+  };
+
+  // 页面关掉以后，后台刷新回来就不再往页面上写
+  const onUnload = config.onUnload;
+  config.onUnload = function () {
+    this.gone = true;
+    if (onUnload) onUnload.call(this);
+  };
 
   const onShow = config.onShow;
   config.onShow = function () {

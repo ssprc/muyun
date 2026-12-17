@@ -5,9 +5,9 @@
       <view class="wx-form-section wx-form-first">
         <view class="wx-setting-row">
           <view class="wx-flabel">头像</view>
-          <button class="wx-avatar-btn" hover-class="none" open-type="chooseAvatar" bindchooseavatar="onAvatar" bindtap="onAvatarTap" aria-label="更换头像">
+          <button class="wx-avatar-btn" hover-class="wx-press" open-type="chooseAvatar" bindchooseavatar="onAvatar" bindtap="onAvatarTap" aria-label="更换头像">
             <view class="wx-avatar {{uploading ? 'is-busy' : ''}}">
-              <image wx:if="{{user.avatarUrl}}" src="{{user.avatarUrl}}" mode="aspectFill" />
+              <wimg wx:if="{{user.avatarUrl}}" src="{{user.avatarUrl}}" mode="aspectFill" />
               <wicon wx:else name="user" size="28" class="wx-avatar-ph" />
             </view>
             <view class="wx-avatar-cam"><wicon name="camera" size="14" /></view>

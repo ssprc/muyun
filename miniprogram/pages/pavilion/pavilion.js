@@ -1,5 +1,4 @@
 // 我的展馆（标签页）：已入藏的作品。
-const { call } = require("../../utils/api");
 const { createPage, toast } = require("../../utils/page");
 const go = require("../../utils/nav");
 const { decorate } = require("../../utils/piece");
@@ -13,8 +12,7 @@ createPage({
 
   async load() {
     try {
-      const { pieces } = await call("getGallery");
-      this.setData({ loading: false, pieces: decorate(pieces) });
+      await this.read("getGallery", {}, ({ pieces }) => this.setData({ loading: false, pieces: decorate(pieces) }));
     } catch (e) {
       this.setData({ loading: false });
       toast((e && e.message) || "展馆加载失败");

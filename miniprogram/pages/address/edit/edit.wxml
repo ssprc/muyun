@@ -67,7 +67,7 @@
       </view>
 
       <view wx:if="{{id}}" class="wx-form-section wx-revoke">
-        <button class="wx-btn-text wx-danger-text" hover-class="none" bindtap="remove">删除这个地址</button>
+        <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="remove">删除这个地址</button>
       </view>
     </view>
   </view>

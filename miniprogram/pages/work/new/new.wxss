@@ -1,22 +1,33 @@
 /* 商家 · 新建 / 编辑档案 */
-.wx-upload { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+/* 正面、反面两格 */
+.wx-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.wx-side { min-width: 0; }
 .wx-upload-slot {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   aspect-ratio: 1 / 1;
   overflow: hidden;
   /* 虚线只能用 border 画，而且不能用 0.5px：iOS 的内核会把那么细的虚线画得几乎看不见。
-     这是「添加图片」的入口，保持 1px，各个平台都看得清 */
+     这是添加图片的入口，保持 1px，各个平台都看得清 */
   border: 1px dashed var(--line-strong);
   color: var(--muted);
   font-size: 12px;
 }
 .wx-upload-slot .wx-img { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
-.wx-upload-add { border-style: dashed; }
+/* 空格子：铺满整个格子，点哪里都是添加 */
+.wx-upload-add {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
 .wx-upload-label { position: relative; z-index: 1; margin-top: 4px; color: var(--muted); }
+/* 格子下面写明是哪一面 */
+.wx-side-label { margin-top: 8px; font-size: 12px; line-height: 1.5; letter-spacing: .01em; color: var(--ink-2); }
 /* 图片右上角的移除按钮 */
 .wx-upload-x {
   position: absolute;
@@ -38,8 +49,8 @@
 .wx-ai { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .wx-ai .wx-btn-text[disabled] { color: var(--muted); text-decoration-color: transparent; }
 .wx-ai .wx-help { flex: 1; margin-top: 0; line-height: 1.5; }
-.wx-revoke { margin-top: 32px; padding-top: 20px; box-shadow: inset 0 0.5px 0 var(--line); }
-.wx-danger-text { color: var(--danger); }
+/* 「还没有系列」「这个系列下还没有商品」这类提示后面跟一个文字链接 */
+.wx-field .wx-help .wx-btn-text { margin-left: 4px; }
 
 .wx-saved .wx-h2 { margin-top: 0; }
 .wx-saved-img { margin-top: 16px; }

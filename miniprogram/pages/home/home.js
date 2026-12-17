@@ -1,5 +1,5 @@
 // 首页：轮播图 + 在售作品卡片。所有人打开看到的内容都一样，数据来自后台。
-const { call } = require("../../utils/api");
+const { clearCache } = require("../../utils/api");
 const { USE_MOCK } = require("../../utils/config");
 const { createPage, toast } = require("../../utils/page");
 const go = require("../../utils/nav");
@@ -26,12 +26,25 @@ createPage({
 
   async load() {
     try {
-      const { banners, pieces } = await call("getHome");
-      this.setData({ loading: false, netError: false, banners, bannerIndex: 0, trackLeft: 0, pieces: decorate(pieces) });
+      await this.read("getHome", {}, (r) => this.render(r));
     } catch (e) {
       const code = (e && (e.errCode || e.code)) || "NET";
       this.setData({ loading: false, netError: true, errorCode: `WX-${String(code).slice(0, 4).toUpperCase()}` });
     }
+  },
+
+  render({ banners, pieces }) {
+    // 轮播还是原来那几张：不把正在看的那一张拉回第一张
+    const old = this.data.banners;
+    const same = banners.length === old.length && banners.every((b, i) => b._id === old[i]._id);
+    this.setData({
+      loading: false,
+      netError: false,
+      banners,
+      pieces: decorate(pieces),
+      bannerIndex: same ? this.data.bannerIndex : 0,
+      trackLeft: same ? this.data.trackLeft : 0,
+    });
   },
 
   retry() {
@@ -79,6 +92,7 @@ createPage({
       success: (res) => {
         if (!res.confirm) return;
         resetMock();
+        clearCache();
         this.setData({ retries: 0, canRetry: true });
         this.load();
         toast("演示数据已重置");

@@ -43,7 +43,7 @@
       </view>
 
       <view class="wx-claim-scan">
-        <button class="wx-btn-text" hover-class="none" bindtap="scan"><wicon name="scan" size="20" />扫码认领</button>
+        <button class="wx-btn-text" hover-class="wx-press" bindtap="scan"><wicon name="scan" size="20" />扫码认领</button>
       </view>
     </view>
   </view>

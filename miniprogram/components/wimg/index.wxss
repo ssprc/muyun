@@ -1,0 +1,6 @@
+/* 宿主节点撑满外面的图框，自己成一层叠放上下文：图永远在图框里的渐变和文字下面 */
+:host { position: relative; z-index: 0; display: block; width: 100%; height: 100%; }
+/* 两层图叠着放，贴底。tall 比 100 大时图比图框高，上方被图框裁掉 */
+.layer { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; opacity: 0; transition: opacity var(--t-enter) var(--ease); }
+.layer.is-on { opacity: 1; }
+.layer-over { z-index: 1; }

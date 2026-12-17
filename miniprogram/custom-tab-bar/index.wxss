@@ -23,7 +23,10 @@
   justify-content: center;
   gap: 4px;
   min-height: 56px;
+  transition: color var(--t-base) var(--ease), opacity var(--t-fast) var(--ease);
 }
+/* 标签栏不在页面的 .wx 里面，app.wxss 里的按下反馈要在这里再写一遍 */
+.wx-press { opacity: .82; }
 /* 字距拉开，字头补同样的缩进，字才是居中的 */
 .wx-tab-text { font-size: 12px; line-height: 1; letter-spacing: .08em; text-indent: .08em; }
 .wx-tab.is-on { color: var(--ink); font-weight: 500; }

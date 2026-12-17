@@ -8,7 +8,7 @@
             wx:for="{{tabs}}"
             wx:key="key"
             class="wx-ftab {{filter === item.key ? 'is-on' : ''}}"
-            hover-class="none"
+            hover-class="wx-press"
             bindtap="setFilter"
             data-key="{{item.key}}"
             aria-role="tab"
@@ -20,7 +20,7 @@
       <block wx:if="{{orders.length}}">
         <view wx:for="{{orders}}" wx:key="_id" class="wx-order-item">
           <view class="wx-row" hover-class="wx-press" bindtap="openOrder" data-id="{{item._id}}">
-            <view class="wx-img"><image src="{{item.piece.image}}" mode="aspectFill" /></view>
+            <view class="wx-img"><wimg src="{{item.piece.image}}" mode="aspectFill" /></view>
             <view class="wx-row-l">
               <view class="wx-caption">{{item.stateText}}</view>
               <view class="wx-small">{{item.piece.name}}</view>
@@ -29,12 +29,12 @@
           </view>
           <view class="wx-row-actions">
             <block wx:if="{{item.state === 'unpaid'}}">
-              <button class="wx-btn-text" hover-class="none" bindtap="cancelOrder" data-id="{{item._id}}">取消订单</button>
+              <button class="wx-btn-text" hover-class="wx-press" bindtap="cancelOrder" data-id="{{item._id}}">取消订单</button>
               <button class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" bindtap="continuePay" data-id="{{item._id}}">继续支付</button>
             </block>
             <button wx:elif="{{item.state === 'shipped'}}" class="wx-btn wx-btn-quiet wx-btn-compact" hover-class="wx-hover" bindtap="openOrder" data-id="{{item._id}}">确认收货</button>
-            <button wx:elif="{{item.state === 'done'}}" class="wx-btn-text" hover-class="none" bindtap="openArchive" data-piece="{{item.pieceId}}">查看档案</button>
-            <button wx:else class="wx-btn-text" hover-class="none" bindtap="openOrder" data-id="{{item._id}}">订单详情</button>
+            <button wx:elif="{{item.state === 'done'}}" class="wx-btn-text" hover-class="wx-press" bindtap="openArchive" data-piece="{{item.pieceId}}">查看档案</button>
+            <button wx:else class="wx-btn-text" hover-class="wx-press" bindtap="openOrder" data-id="{{item._id}}">订单详情</button>
           </view>
         </view>
       </block>
