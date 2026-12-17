@@ -1,9 +1,9 @@
 // 我的（标签页）：头像和昵称、订单的四个状态、收藏、地址、客服。
-// 商家工作台的入口只对主理人显示（本地演示模式下当前用户就是商家）。
-// 站内交易关着时（utils/config.js 的 SELL_IN_APP）没有订单和收货地址，工作台直接进作品管理。
+// 商家模式的入口只对主理人显示；adminCheck 的结果记在本地（utils/admin.js），下次进来不用等云函数。
 const { call } = require("../../utils/api");
 const { createPage } = require("../../utils/page");
 const { SELL_IN_APP } = require("../../utils/config");
+const admin = require("../../utils/admin");
 const go = require("../../utils/nav");
 const { setTheme } = require("../../utils/theme");
 
@@ -16,7 +16,7 @@ const ORDER_STATES = [
 const maskPhone = (p) => (/^\d{11}$/.test(p || "") ? `${p.slice(0, 3)}****${p.slice(7)}` : p || "");
 
 createPage({
-  data: { loading: true, user: { nickName: "", avatarUrl: "", phone: "" }, phoneText: "", owned: 0, ownedReady: false, orderStates: ORDER_STATES, isAdmin: false },
+  data: { loading: true, user: { nickName: "", avatarUrl: "", phone: "" }, phoneText: "", owned: 0, ownedReady: false, orderStates: ORDER_STATES, isAdmin: admin.getAdmin() },
 
   onShow() {
     this.load();
@@ -27,7 +27,7 @@ createPage({
     this.loadUser();
     this.loadOwned();
     call("adminCheck")
-      .then(({ isAdmin }) => this.setData({ isAdmin: !!isAdmin }))
+      .then(({ isAdmin }) => this.setData({ isAdmin: admin.setAdmin(isAdmin) }))
       .catch(() => {});
   },
 
@@ -77,8 +77,7 @@ createPage({
   },
 
   goWork() {
-    if (SELL_IN_APP) go.workOrders();
-    else go.workPieces();
+    go.workHome();
   },
 
   // 浅色美术馆 / 暗厅 两套风格

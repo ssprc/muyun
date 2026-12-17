@@ -526,7 +526,7 @@ const restartApi = () => {
     assert.strictEqual(lastCall("setNavigationBarColor").arg.frontColor, "#ffffff", "切换风格的当场就换状态栏颜色");
     store["wuxiang.theme"] = "light";
     p.goWork();
-    assert.strictEqual(lastCall("navigateTo").arg.url, SELL_IN_APP ? "/pages/work/orders/orders" : "/pages/work/pieces/pieces", "站内交易关着时工作台直接进作品管理");
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/home/home", "商家工作台进工作台，是 navigateTo；根页之间才用 redirectTo");
   });
 
   await test("我的订单：状态页签和数量", async () => {
@@ -774,7 +774,7 @@ const restartApi = () => {
     assert.ok(again.data.formError.includes("已在你的展馆中"), again.data.formError);
   });
 
-  await test("商家 · 作品管理：系列名和状态，溯源码，目录管理的入口", async () => {
+  await test("商家 · 作品管理：系列名和状态，溯源码；点一行进编辑", async () => {
     const p = load("pages/work/pieces/pieces.js");
     p.onShow();
     await until(() => p.data.list.length === 6);
@@ -788,12 +788,6 @@ const restartApi = () => {
     assert.strictEqual(p.data.list.find((x) => x.no === "0007").priceText, "", "已入藏的不写「线下售出」");
     p.edit(ev({ id: "local-0001" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
-    p.goFamilies();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/families/families");
-    p.goProducts();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/products/products");
-    p.goMaterials();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
   });
 
   await test("商家 · 新建档案：先选系列再选商品；正反面各一张；材质、日期、溯源码跟着带出来", async () => {
@@ -965,8 +959,89 @@ const restartApi = () => {
     const modal = lastCall("showModal").arg;
     assert.ok(modal.content.includes("商户平台"), modal.content);
     assert.ok(!modal.content.includes("13800002061"), "退款不需要收货信息");
+  });
+
+  await test("商家 · 订单管理：工作台带 state 进来，落在那个页签", async () => {
+    const p = load("pages/work/orders/orders.js");
+    p.onLoad({ state: "refund" });
+    p.onShow();
+    await until(() => p.data.list.length > 0);
+    assert.strictEqual(p.data.filter, "refund");
+    assert.ok(p.data.list.every((o) => o.refundDue), "待退款页签里都是 refundDue 的单");
+  });
+
+  await test("商家 · 工作台：作品概况的数字和入口；待办落到订单页签；根页之间用 redirectTo", async () => {
+    const { SELL_IN_APP } = require(path.join(MP, "utils", "config.js"));
+    const p = load("pages/work/home/home.js");
+    assert.strictEqual(p.data.loaded, false, "数字回来之前不显示");
+    p.onShow();
+    await until(() => p.data.loaded);
+    const { pieces } = await api.call("listPieces");
+    const cnt = (k) => pieces.filter((x) => x.status === k).length;
+    assert.deepStrictEqual(p.data.pieceCounts, { sale: cnt("sale"), pendingClaim: cnt("pendingClaim"), claimed: cnt("claimed"), total: pieces.length });
+    if (SELL_IN_APP) {
+      const { orders } = await api.call("listOrders");
+      const sorted = orders.slice().sort((a, b) => b.placedAt - a.placedAt);
+      assert.strictEqual(p.data.counts.toShip, sorted.filter((o) => o.state === "toShip").length);
+      assert.strictEqual(p.data.counts.refund, sorted.filter((o) => !!o.refundDue).length);
+      assert.deepStrictEqual(p.data.recent.map((o) => o._id), sorted.slice(0, 3).map((o) => o._id), "最近订单按下单时间倒序取三笔");
+      assert.strictEqual(p.data.recent[0].noShort, sorted[0].no.slice(-6));
+    } else {
+      assert.deepStrictEqual(p.data.recent, [], "展示模式没有订单，也就没有最近订单");
+    }
+    p.goTodo(ev({ state: "toShip" }));
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders?state=toShip", "待办卡片落到订单页的对应页签");
+    p.goOrders();
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders");
     p.goPieces();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/pieces/pieces");
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/pieces/pieces", "根页之间用 redirectTo，栈不增长");
+    p.goNew();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new");
+    p.goProducts();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/products/products");
+    p.goFamilies();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/families/families");
+    p.goMaterials();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
+  });
+
+  await test("商家 · 新建档案：保存后「返回」回到底下的根页，不再压一层", async () => {
+    const p = load("pages/work/new/new.js");
+    const savedPages = global.getCurrentPages;
+    global.getCurrentPages = () => [{ route: "pages/profile/profile" }, { route: "pages/work/pieces/pieces" }, { route: "pages/work/new/new" }];
+    p.goList();
+    assert.ok(lastCall("navigateBack"), "底下是商家根页时直接返回，由它的 onShow 重拉列表");
+    global.getCurrentPages = () => [];
+    p.goList();
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/pieces/pieces", "没有上一页（深链进来）才 redirectTo 到作品页");
+    global.getCurrentPages = savedPages;
+  });
+
+  await test("商家底栏：nav.workTab 只认四个根页的 key", async () => {
+    const go = require(path.join(MP, "utils", "nav.js"));
+    const before = calls.length;
+    go.workTab("home");
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/home/home");
+    go.workTab("more");
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/more/more");
+    go.workTab("new");
+    assert.strictEqual(calls.length, before + 2, "不是根页的 key 不跳转");
+  });
+
+  await test("商家 · 更多：目录管理的入口，界面风格，切回买家", async () => {
+    const p = load("pages/work/more/more.js");
+    p.goFamilies();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/families/families");
+    p.goProducts();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/products/products");
+    p.goMaterials();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
+    p.pickTheme();
+    lastCall("showActionSheet").arg.success({ tapIndex: 1 });
+    assert.strictEqual(p.data.theme, "dark");
+    store["wuxiang.theme"] = "light";
+    p.leave();
+    assert.strictEqual(lastCall("switchTab").arg.url, "/pages/home/home", "切回买家模式回到首页标签页");
   });
 
   await test("商家 · 系列管理：添加、改名、上下移、删除空系列；有商品的删不掉", async () => {

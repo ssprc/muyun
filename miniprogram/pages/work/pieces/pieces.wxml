@@ -1,13 +1,7 @@
-<view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
+<view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
   <nav back title="作品" />
   <view class="wx-clip">
     <view class="wx-body">
-      <!-- 目录管理的入口：系列、商品、材质 -->
-      <view class="wx-manage">
-        <button class="wx-btn-text" hover-class="wx-press" bindtap="goFamilies">系列管理</button>
-        <button class="wx-btn-text" hover-class="wx-press" bindtap="goProducts">商品管理</button>
-        <button class="wx-btn-text" hover-class="wx-press" bindtap="goMaterials">材质管理</button>
-      </view>
       <view class="wx-filter" aria-role="tablist" aria-label="按状态筛选">
         <button
           wx:for="{{tabs}}"
@@ -39,12 +33,10 @@
       <view wx:elif="{{loaded}}" class="wx-empty">
         <wicon name="seal" size="56" class="wx-empty-ic" />
         <view class="wx-h2">这里还没有作品</view>
-        <view class="wx-p">新建一份档案，作品就有了编号和认领码。</view>
+        <view class="wx-p">点底栏中间的加号新建一份档案，作品就有了编号和认领码。</view>
       </view>
     </view>
   </view>
 
-  <view class="wx-foot">
-    <button class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="goNew"><wicon name="plus" size="20" />新建档案</button>
-  </view>
+  <workbar current="pieces" />
 </view>

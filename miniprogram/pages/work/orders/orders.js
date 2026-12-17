@@ -1,8 +1,7 @@
-// 商家 · 订单管理：待发货 / 待收货 / 已完成，发货和填单号在这里。
+// 商家 · 订单管理：待发货 / 待收货 / 已完成 / 待退款，发货和填单号在这里。商家模式的一个根页，底栏是 workbar 组件。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
-const go = require("../../../utils/nav");
 
 const TABS = [
   { key: "toShip", label: "待发货" },
@@ -24,6 +23,12 @@ createPage({
     saving: false,
     shipId: "",
     form: { carrier: "顺丰速运", trackingNo: "" },
+  },
+
+  // 工作台的待办卡片带 ?state= 进来，直接落在那个页签
+  onLoad(query) {
+    const state = query && query.state;
+    if (TABS.some((t) => t.key === state)) this.setData({ filter: state });
   },
 
   onShow() {
@@ -112,9 +117,5 @@ createPage({
       content: lines.join("\n"),
       showCancel: false,
     });
-  },
-
-  goPieces() {
-    go.workPieces();
   },
 });

@@ -44,12 +44,10 @@
         <view class="wx-h2">{{filter === 'refund' ? '没有待退款的订单' : '这里暂时没有订单'}}</view>
         <view wx:if="{{filter !== 'refund'}}" class="wx-p">有新的订单会出现在这里。</view>
       </view>
-
-      <view class="wx-menu">
-        <view class="wx-menu-row" hover-class="wx-press" bindtap="goPieces" aria-role="button">作品管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
-      </view>
     </view>
   </view>
+
+  <workbar current="orders" />
 
   <!-- 发货弹层 -->
   <view wx:if="{{sheetVisible}}" class="wx-sheet-layer {{leaving ? 'is-leaving' : ''}}" catchtouchmove="noop" aria-role="dialog" aria-modal="true" aria-label="填写发货信息">
