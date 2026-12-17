@@ -536,6 +536,12 @@ function unmount(vn) {
     vn.elm = null;
     return;
   }
+  // 一个文本节点没被新列表复用时，要把它从父节点里拿掉；元素节点整个删掉时它的文本孩子跟着走，不用单独处理
+  if (vn.k === 2) {
+    if (vn.elm && vn.elm.parentNode) vn.elm.parentNode.removeChild(vn.elm);
+    vn.elm = null;
+    return;
+  }
   if (vn.k === 1) {
     for (const c of vn.ch) if (c.k !== 2) unmount(c);
     if (vn.elm && vn.elm.parentNode) vn.elm.parentNode.removeChild(vn.elm);
