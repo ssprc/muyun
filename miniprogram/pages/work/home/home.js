@@ -13,7 +13,8 @@ const DEAL_STATES = ["toShip", "shipped", "done"];
 const CHART_DAYS = 14;
 const CHART_H = 96;
 
-// 经营数字：累计成交额、成交单数、客单价、本月成交，再加最近 14 天每天的成交笔数（按本地日期分桶，当天在最后）
+// 经营数字：累计成交额、成交单数、客单价、本月成交，再加最近 14 天每天的成交笔数（按本地日期分桶，当天在最后）。
+// 「累计」的口径是 listOrders 拿到的那批单：云端只取最近 500 笔（含未付款、已关闭的），超过以后累计就只是最近 500 笔里的成交。
 function tradeOf(orders) {
   const deals = orders.filter((o) => DEAL_STATES.includes(o.state) && !o.refundDue);
   const fen = deals.reduce((sum, o) => sum + o.amountFen, 0);
@@ -25,7 +26,8 @@ function tradeOf(orders) {
   let monthCount = 0;
   let monthFen = 0;
   deals.forEach((o) => {
-    const t = new Date(o.placedAt);
+    // 归到付款那天，不是下单那天：跨天、跨月付款的单算到钱到账的日子。成交单一定有 paidAt，placedAt 只是兜底
+    const t = new Date(o.paidAt || o.placedAt);
     const key = dayKey(t);
     if (buckets.has(key)) buckets.set(key, buckets.get(key) + 1);
     if (t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth()) {
