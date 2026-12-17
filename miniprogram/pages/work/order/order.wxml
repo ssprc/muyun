@@ -27,7 +27,7 @@
           <wicon name="alert" size="20" class="wx-note-ic" />
           <view class="wx-small">
             <view>付款时这件作品已经售出，钱已经收了。退款接口还没接，请在微信支付商户平台按下面的订单号退款。</view>
-            <view class="wx-order-no wx-num" bindlongpress="copyNo">{{order.no}}</view>
+            <view class="wx-order-no wx-num" hover-class="wx-press" bindlongpress="copyNo" aria-role="button" aria-label="复制订单号">{{order.no}}</view>
             <view class="wx-caption">长按订单号可以复制</view>
           </view>
         </view>
@@ -43,7 +43,7 @@
 
         <view class="wx-spec wx-order-spec">
           <view class="wx-dt">订单号</view>
-          <view class="wx-dd" bindlongpress="copyNo">
+          <view class="wx-dd wx-dd-copy" hover-class="wx-press" bindlongpress="copyNo" aria-role="button" aria-label="复制订单号">
             <view class="wx-num">{{order.no}}</view>
             <view class="wx-caption">长按复制</view>
           </view>

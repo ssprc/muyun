@@ -1,8 +1,9 @@
 /* 商家 · 订单详情 */
-/* 待退款说明里的订单号：单独一行，照着去商户平台退 */
-.wx-order-no { margin-top: 8px; font-size: 16px; color: var(--ink); word-break: break-all; }
+/* 待退款说明里的订单号：单独一行，照着去商户平台退。长按是这页唯一的复制入口，触控区要够 44 */
+.wx-order-no { display: flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: 16px; color: var(--ink); word-break: break-all; }
 .wx-order-no + .wx-caption { margin-top: 4px; }
-/* 规格表里订单号下面的「长按复制」 */
+/* 规格表里的订单号：同样长按复制，高度补到 44 */
+.wx-dd-copy { display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
 .wx-dd .wx-caption { margin-top: 4px; }
 /* 这页不放底栏：发货按钮跟在内容后面 */
 .wx-order-act { margin: 32px 20px 0; }
