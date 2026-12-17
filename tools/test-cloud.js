@@ -675,11 +675,13 @@ const DAY = 24 * 3600 * 1000;
     assert.deepStrictEqual((await w.call("getHome")).banners.map((b) => b._id), ["b-1", "b-2", "b-3"]);
     await w.call("catalog", { action: "saveBanner", id, image: fileID, title: "流金新到", linkType: "piece", linkId: "p-0008", enabled: true }, ADMIN);
     assert.strictEqual((await w.call("getHome")).banners.length, 4, "启用以后首页才显示");
+    assert.strictEqual(w.sdk.__.files.has("banners/1-1.jpg"), true, "图没换就不删云存储里的图");
 
     // 编辑：改成跳商品，标题超长截到 20 字；没传 enabled 保持原样；目标不存在会被拦下，原来的不动
     const renamed = await w.call("catalog", { action: "saveBanner", id, image: fileID, title: "一二三四五六七八九十一二三四五六七八九十廿一", linkType: "series", linkId: "s-guibeizhu" }, ADMIN);
     assert.deepStrictEqual([doc().title, doc().subtitle, doc().linkType, doc().linkId, doc().enabled], ["一二三四五六七八九十一二三四五六七八九十", "", "series", "s-guibeizhu", true]);
     assert.strictEqual(renamed.banners[3].linkName, "龟背竹杯垫");
+    assert.strictEqual(w.sdk.__.files.has("banners/1-1.jpg"), true, "改标题、改跳转但图没换，旧图还在");
     await failsWith(w.call("catalog", { action: "saveBanner", id, image: fileID, linkType: "series", linkId: "nope" }, ADMIN), "INVALID");
     assert.strictEqual(doc().linkId, "s-guibeizhu");
     await failsWith(w.call("catalog", { action: "saveBanner", id: "nope", image: fileID }, ADMIN), "NOT_FOUND");

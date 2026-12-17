@@ -101,8 +101,9 @@ createPage({
     this.setData({ "form.enabled": !this.data.form.enabled });
   },
 
-  // 点一行的「改」：把这一张填进上面的表单，按钮变成「保存修改」
+  // 点一行的「改」：把这一张填进上面的表单，按钮变成「保存修改」。图还在上传时不切，免得传完的图填进另一张的表单
   edit(e) {
+    if (this.data.uploading) return;
     const b = this.data.list.find((x) => x._id === e.currentTarget.dataset.id);
     if (!b) return;
     this.setData({
@@ -112,6 +113,7 @@ createPage({
   },
 
   cancelEdit() {
+    if (this.data.uploading) return;
     this.setData({ form: emptyForm() });
     this.syncTargets();
   },
@@ -153,8 +155,9 @@ createPage({
     }
   },
 
-  // 行上的开关：本地先翻过去，没保存成功就翻回来
+  // 行上的开关：本地先翻过去，没保存成功就翻回来。保存修改在途时不碰——它会把整条旧记录写回去，盖掉刚保存的修改
   async toggleRow(e) {
+    if (this.data.busy) return;
     const row = this.data.list.find((b) => b._id === e.currentTarget.dataset.id);
     if (!row) return;
     const flip = (on) => this.data.list.map((b) => (b._id === row._id ? Object.assign({}, b, { enabled: on }) : b));
