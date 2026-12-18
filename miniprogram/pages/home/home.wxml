@@ -26,18 +26,22 @@
   </block>
 
   <block wx:else>
-    <!-- 招牌浮在通栏首图上（加载中是一个空的展柜）：钉在屏幕顶上，向下滑时渐隐，透明度是 mastAlpha -->
-    <view wx:if="{{hero && mastAlpha > 0}}" class="wx-mast wx-mast-float" style="padding-top: {{statusBarHeight + 8}}px; opacity: {{mastAlpha}};" bindlongpress="resetDemo">
-      <block wx:if="{{loading}}">
-        <view class="wx-seal wx-skel"></view>
-        <view class="wx-skel wx-skel-line wx-skel-mark"></view>
-      </block>
-      <block wx:else>
-        <view class="wx-seal">物相</view>
-        <view class="wx-wordmark">物相</view>
-      </block>
-    </view>
-    <!-- 没有轮播图：没有首图可压，招牌回到页面里 -->
+    <!-- 招牌浮在通栏首图上（加载中是一个空的展柜）：钉在屏幕顶上，向下滑时渐隐，透明度是 mastAlpha。
+         渐隐到 0 就把这个节点卸掉：印章和字还接着点击、长按，不能留一个透明的在首图上 -->
+    <block wx:if="{{hero}}">
+      <view wx:if="{{mastAlpha > 0}}" class="wx-mast wx-mast-float" style="padding-top: {{statusBarHeight + 8}}px; opacity: {{mastAlpha}};" bindlongpress="resetDemo">
+        <block wx:if="{{loading}}">
+          <view class="wx-seal wx-skel"></view>
+          <view class="wx-skel wx-skel-line wx-skel-mark"></view>
+        </block>
+        <block wx:else>
+          <view class="wx-seal">物相</view>
+          <view class="wx-wordmark">物相</view>
+        </block>
+      </view>
+    </block>
+    <!-- 没有轮播图：没有首图可压，招牌回到页面里。这一支只看 hero：浮动招牌是 fixed 的，卸掉不影响布局；
+         要是连 mastAlpha 一起看，滑到招牌渐隐完的那一像素这里会把 nav 和招牌插回页面流，整页往下跳一截 -->
     <block wx:else>
       <nav />
       <view class="wx-mast" bindlongpress="resetDemo">
