@@ -88,8 +88,14 @@ createPage({
     go.workOrders(e.currentTarget.dataset.state);
   },
 
+  // 「最近订单」的「全部」：进订单页
   goOrders() {
     go.workOrders("");
+  },
+
+  // 最近订单的一行：进这笔的订单详情
+  viewOrder(e) {
+    go.workOrder(e.currentTarget.dataset.id);
   },
 
   goPieces() {

@@ -1122,6 +1122,8 @@ const restartApi = () => {
 
     p.goTodo(ev({ state: "toShip" }));
     assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders?state=toShip", "待办卡片落到订单页的对应页签");
+    p.viewOrder(ev({ id: "local-tA" }));
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/order/order?id=local-tA", "最近订单的一行进这笔的订单详情");
     p.goOrders();
     assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders");
     p.goPieces();

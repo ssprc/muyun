@@ -80,7 +80,7 @@
           <view class="wx-more" hover-class="wx-press" bindtap="goOrders" aria-role="button">全部<wicon name="chevron" size="16" /></view>
         </view>
         <block wx:if="{{recent.length}}">
-          <view wx:for="{{recent}}" wx:key="_id" class="wx-row" hover-class="wx-press" bindtap="goOrders" aria-role="button">
+          <view wx:for="{{recent}}" wx:key="_id" class="wx-row" hover-class="wx-press" bindtap="viewOrder" data-id="{{item._id}}" aria-role="button" aria-label="订单 {{item.noShort}}，{{item.stateText}}">
             <view class="wx-img"><image src="{{item.piece.image}}" mode="aspectFill" /></view>
             <view class="wx-row-l">
               <view class="wx-caption wx-num">{{item.noShort}}</view>
