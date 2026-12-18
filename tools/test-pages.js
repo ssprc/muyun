@@ -43,6 +43,7 @@ global.wx = {
   setNavigationBarColor: record("setNavigationBarColor"),
   setBackgroundColor: record("setBackgroundColor"),
   requestPayment: record("requestPayment"),
+  setClipboardData: record("setClipboardData"),
   showModal: (arg) => {
     calls.push({ name: "showModal", arg });
     if (arg.success) arg.success(modalAnswer);
@@ -952,13 +953,83 @@ const restartApi = () => {
     p.onField(ev({ key: "trackingNo" }, { value: "SF 9" }));
     await p.saveShip();
     assert.strictEqual(lastCall("showToast").arg.title, "已发货");
-    // 待退款页签：列出的是那笔已收款、作品没锁上的订单，点开告诉商家去哪退
+    // 待退款页签：列出的是那笔已收款、作品没锁上的订单，点「查看」进详情页（退款说明和订单号都在那里）
     p.setFilter(ev({ key: "refund" }));
     assert.deepStrictEqual(p.data.list.map((o) => o._id), ["local-o3"]);
+    const modalsBefore = calls.filter((c) => c.name === "showModal").length;
     p.view(ev({ id: "local-o3" }));
-    const modal = lastCall("showModal").arg;
-    assert.ok(modal.content.includes("商户平台"), modal.content);
-    assert.ok(!modal.content.includes("13800002061"), "退款不需要收货信息");
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/order/order?id=local-o3", "点行、点「查看」都进商家订单详情页");
+    assert.strictEqual(calls.filter((c) => c.name === "showModal").length, modalsBefore, "不再弹 showModal");
+  });
+
+  await test("商家 · 订单详情：各状态文案、待退款不给收货信息、发货弹层保存后变待收货、长按复制订单号", async () => {
+    const fmt = require(path.join(MP, "utils", "format.js"));
+    const open = async (id) => {
+      const q = load("pages/work/order/order.js");
+      q.onLoad({ id });
+      q.onShow();
+      await until(() => q.data.order || q.data.missing);
+      return q;
+    };
+
+    // 待发货：金额、下单时间、收货信息都在；运费是 0 不单列，还没发货没有物流
+    const toShip = state().orders.find((o) => o.state === "toShip");
+    const p = await open(toShip._id);
+    assert.deepStrictEqual([p.data.head.title, p.data.showAddress, p.data.canShip, p.data.shipLabel], ["待发货", true, true, "发货"]);
+    assert.deepStrictEqual([p.data.order.no, p.data.amountText, p.data.freightText, p.data.placedText], [toShip.no, fmt.yuan(toShip.amountFen), "", fmt.dateTime(toShip.placedAt)]);
+    assert.strictEqual(p.data.shipText, "");
+    p.copyNo();
+    assert.strictEqual(lastCall("setClipboardData").arg.data, toShip.no, "长按订单号：复制的是完整订单号");
+
+    // 发货弹层：单号空着保存不了；填了保存，变成待收货、物流出现
+    p.openShip();
+    assert.deepStrictEqual([p.data.sheetVisible, p.data.form], [true, { carrier: "顺丰速运", trackingNo: "" }]);
+    p.onField(ev({ key: "trackingNo" }, { value: "  " }));
+    await p.saveShip();
+    assert.strictEqual(lastCall("showToast").arg.title, "请填写快递公司和单号");
+    assert.strictEqual(p.data.sheetVisible, true, "没保存成功弹层不关");
+    p.onField(ev({ key: "trackingNo" }, { value: "SF 3062 4471" }));
+    await p.saveShip();
+    assert.strictEqual(lastCall("showToast").arg.title, "已发货");
+    await until(() => p.data.order.state === "shipped");
+    assert.deepStrictEqual([p.data.head.title, p.data.canShip, p.data.shipLabel, p.data.shipText], ["待收货", true, "填单号", "顺丰速运　SF 3062 4471"], "保存后重拉详情：状态、按钮、物流都换了");
+    // 已发货的再点「填单号」：弹层带着原来的快递公司和单号
+    p.openShip();
+    assert.deepStrictEqual(p.data.form, { carrier: "顺丰速运", trackingNo: "SF 3062 4471" });
+    p.closeSheet();
+    await sleep(300);
+    assert.strictEqual(p.data.sheetVisible, false);
+
+    // 待退款：标「待退款」，不给收货信息，说明让商家去商户平台，完整订单号在页面上
+    const r = await open("local-o3");
+    assert.deepStrictEqual([r.data.head.title, r.data.showAddress, r.data.canShip], ["待退款", false, false]);
+    assert.ok(r.data.head.text.includes("商户平台"), r.data.head.text);
+    assert.strictEqual(r.data.order.no, state().orders.find((o) => o._id === "local-o3").no);
+
+    // 待付款、已关闭、已完成。演示里那笔待付款的在「我的订单」里已经取消掉了，这里现下一单
+    const onSale = state().pieces.find((x) => !x.owner && !x.orderId && x.onSale && x.priceFen > 0);
+    const { order: unpaid } = await api.call("createOrder", { pieceId: onSale._id, addressId: state().addresses[0]._id });
+    const u = await open(unpaid._id);
+    assert.deepStrictEqual([u.data.head.title, u.data.showAddress, u.data.canShip], ["待付款", true, false]);
+    await api.call("cancelOrder", { orderId: unpaid._id });
+    assert.strictEqual((await open("local-o2")).data.head.title, "已关闭");
+    const done = await open(orderId);
+    assert.deepStrictEqual([done.data.head.title, done.data.showAddress, done.data.canShip], ["已完成", true, false]);
+
+    // 以后新增了状态却没配文案：给一句提示，不让整页报错
+    const raw = state().orders.find((o) => o._id === "local-o3");
+    raw.state = "brandNew";
+    raw.refundDue = false;
+    await r.load();
+    assert.deepStrictEqual([r.data.head.title, r.data.missing, r.data.showAddress], ["处理中", "", true]);
+    raw.state = "closed";
+    raw.refundDue = true;
+
+    // 没有这笔订单：显示失败页；「回订单列表」在没有上一页时 redirectTo 到订单页
+    const missing = await open("nope");
+    assert.deepStrictEqual([missing.data.order, missing.data.missing !== ""], [null, true]);
+    missing.back();
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders");
   });
 
   await test("商家 · 订单管理：工作台带 state 进来，落在那个页签", async () => {
@@ -1105,6 +1176,8 @@ const restartApi = () => {
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/products/products");
     p.goMaterials();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
+    p.goBanners();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/banners/banners");
     p.pickTheme();
     lastCall("showActionSheet").arg.success({ tapIndex: 1 });
     assert.strictEqual(p.data.theme, "dark");
@@ -1192,6 +1265,106 @@ const restartApi = () => {
     p.remove(ev({ id: lt._id }));
     await until(() => p.data.list.length === 3);
     assert.deepStrictEqual(p.data.list.map((m) => m.name), ["大红酸枝", "微凹黄檀", "交趾黄檀（老料）"]);
+  });
+
+  await test("商家 · 轮播图管理：列表带跳转目标和开关；新建要传图，选了跳转就得选目标；上移下移、行上开关、编辑、删除；首页跟着变", async () => {
+    const p = load("pages/work/banners/banners.js");
+    p.onShow();
+    await until(() => p.data.loaded);
+    assert.deepStrictEqual(
+      p.data.list.map((b) => [b.title, b.linkType, b.linkName, b.enabled]),
+      [["龟背竹杯垫", "series", "龟背竹杯垫", true], ["双色 · No. 0007", "piece", "龟背竹杯垫 · 双色", true], ["茶则 · 一叶", "piece", "茶则 · 一叶", true]],
+    );
+    assert.ok(p.data.series.length >= 4 && p.data.pieces.length >= 6, "商品和作品的清单读进来了，给 picker 用");
+    assert.deepStrictEqual(p.data.targets, [], "一开始是不跳转，没有可选的目标");
+
+    // 没传图不能保存
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "请上传图片");
+    // 选图：先压到质量 80 再传
+    global.wx.chooseMedia = () => Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://banner.jpg" }] });
+    let compressed = "";
+    global.wx.compressImage = ({ src, quality, success }) => {
+      compressed = `${src}@${quality}`;
+      success({ tempFilePath: "wxfile://banner-small.jpg" });
+    };
+    await p.pickImage();
+    delete global.wx.chooseMedia;
+    delete global.wx.compressImage;
+    assert.deepStrictEqual([compressed, p.data.form.image, p.data.uploading], ["wxfile://banner.jpg@80", "wxfile://banner-small.jpg", false]);
+
+    p.onField(ev({ key: "title" }, { value: "流金新到" }));
+    p.onField(ev({ key: "subtitle" }, { value: "金纹沿着叶缘流了一圈" }));
+    // 选了「作品」就得选一件：清单是全部作品，按编号
+    p.pickLinkType(ev({ key: "piece" }));
+    assert.strictEqual(p.data.form.linkType, "piece");
+    assert.deepStrictEqual([p.data.targets.length, p.data.targetNames[0]], [p.data.pieces.length, `No. ${p.data.pieces[0].no} · ${p.data.pieces[0].name}`]);
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "请选择跳转到的作品");
+    p.onTarget(ev({}, { value: 2 }));
+    const picked = p.data.pieces[2];
+    assert.deepStrictEqual([p.data.form.linkId, p.data.targetLabel], [picked._id, `No. ${picked.no} · ${picked.name}`]);
+    // 换了跳转类型：原来选的目标不再对，清掉重选；商品和作品各用各的清单
+    p.pickLinkType(ev({ key: "series" }));
+    assert.strictEqual(p.data.form.linkId, "");
+    assert.deepStrictEqual(p.data.targetNames, p.data.series.map((s) => s.name));
+    p.pickLinkType(ev({ key: "piece" }));
+    p.onTarget(ev({}, { value: 2 }));
+    p.toggleEnabled();
+    assert.strictEqual(p.data.form.enabled, false);
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "已添加");
+    assert.strictEqual(p.data.list.length, 4, "新加的排在最后");
+    assert.strictEqual(p.data.form.image, "", "保存后表单清空");
+    const added = p.data.list[3];
+    assert.deepStrictEqual([added.title, added.linkType, added.linkId, added.linkName, added.enabled, added.image], ["流金新到", "piece", picked._id, picked.name, false, "wxfile://banner-small.jpg"]);
+    assert.strictEqual(p.data.form.enabled, true, "表单清空后开关回到开");
+
+    // 上移两次到第二：首页上启用的也按这个顺序
+    await p.move(ev({ id: added._id, step: -1 }));
+    await p.move(ev({ id: added._id, step: -1 }));
+    assert.deepStrictEqual(p.data.list.map((b) => b.title), ["龟背竹杯垫", "流金新到", "双色 · No. 0007", "茶则 · 一叶"]);
+    assert.deepStrictEqual(
+      ["b1", "b2", "b3", added._id].map((id) => state().banners.find((b) => b._id === id).sort),
+      [1, 3, 4, 2],
+    );
+    // 行上的开关：本地先翻，保存以后以后端为准
+    await p.toggleRow(ev({ id: added._id }));
+    assert.strictEqual(p.data.list.find((b) => b._id === added._id).enabled, true);
+    assert.strictEqual(state().banners.find((b) => b._id === added._id).enabled, true);
+
+    // 编辑：点「改」把这一张填进表单，目标跟着带出来；改标题保存
+    p.edit(ev({ id: "b1" }));
+    assert.deepStrictEqual([p.data.form.id, p.data.form.image, p.data.form.title, p.data.form.linkType, p.data.form.linkId, p.data.targetLabel], ["b1", "/images/leaf-duo.jpg", "龟背竹杯垫", "series", "s-guibeizhu", "龟背竹杯垫"]);
+    p.onField(ev({ key: "title" }, { value: "龟背竹杯垫 · 新配色" }));
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "已保存");
+    assert.strictEqual(state().banners.find((b) => b._id === "b1").title, "龟背竹杯垫 · 新配色");
+    assert.strictEqual(p.data.form.id, "", "保存后表单清空");
+    // 点了「改」再点「取消」
+    p.edit(ev({ id: "b2" }));
+    p.cancelEdit();
+    assert.strictEqual(p.data.form.id, "");
+    // 表单里正开着的那一张，行上的开关也带动表单
+    p.edit(ev({ id: "b3" }));
+    await p.toggleRow(ev({ id: "b3" }));
+    assert.strictEqual(p.data.form.enabled, false);
+    await p.toggleRow(ev({ id: "b3" }));
+    assert.strictEqual(p.data.form.enabled, true);
+
+    // 首页：只显示启用的，按排好的顺序
+    const home = load("pages/home/home.js");
+    home.onShow();
+    await until(() => !home.data.loading);
+    assert.deepStrictEqual(home.data.banners.map((b) => [b._id, b.title]), [["b1", "龟背竹杯垫 · 新配色"], [added._id, "流金新到"], ["b2", "双色 · No. 0007"], ["b3", "茶则 · 一叶"]]);
+
+    // 删除：表单里正开着它的话也一起清掉
+    p.edit(ev({ id: added._id }));
+    p.remove(ev({ id: added._id }));
+    await until(() => p.data.list.length === 3);
+    assert.strictEqual(lastCall("showToast").arg.title, "已删除");
+    assert.strictEqual(p.data.form.id, "");
+    assert.ok(!state().banners.some((b) => b._id === added._id));
   });
 
   await test("商家 · 商品管理 → 商品编辑：新建、改所属系列和品类码、可定制的材质；下面有作品的删不掉", async () => {
@@ -1295,7 +1468,8 @@ const restartApi = () => {
     assert.strictEqual(lastCall("showModal").arg.title, "重置演示数据");
     await sleep(250);
     assert.strictEqual(pieceOf("0007").owner, "");
-    assert.deepStrictEqual(Object.keys(state()).sort(), ["addresses", "families", "favorites", "materials", "orders", "pieces", "seq", "series", "user"]);
+    assert.strictEqual(state().banners.find((b) => b._id === "b1").title, "龟背竹杯垫", "改过的轮播图也回到种子");
+    assert.deepStrictEqual(Object.keys(state()).sort(), ["addresses", "banners", "families", "favorites", "materials", "orders", "pieces", "seq", "series", "user"]);
   });
 
   console.log(`\n${passed} 组通过${failed ? `，${failed} 组失败` : ""}`);

@@ -1,4 +1,4 @@
-// 商家的目录管理：系列（families）、材质（materials）、商品（series）的增改删和排序，外加溯源码预览。仅主理人可调。
+// 商家的目录管理：系列（families）、材质（materials）、商品（series）的增改删和排序，首页轮播图（banners）的管理，外加溯源码预览。仅主理人可调。
 // 界面上的叫法分三层：系列是最上面的分组（红木×文玩），商品是器型（龟背竹杯垫，数据里的 series），再往下是单件（pieces）。
 // 一个函数管这几样，action 区分做哪件事：
 //   list           全部读出来，工作台的几个页面和新建档案的选择器都用它
@@ -9,6 +9,10 @@
 //   removeMaterial { id }                 有作品在用、或有商品把它列为可定制时不能删
 //   saveSeries     { id?, name, familyId, code, intro, story, cover, listed, custom, customMaterialIds }
 //   removeSeries   { id }                 商品下还有作品时不能删
+//   listBanners    首页轮播图全部读出来，按 sort 排，带上跳转目标的名字（linkName）
+//   saveBanner     { id?, image, title, subtitle, linkType, linkId, enabled }   新建或编辑，新加的排到末尾
+//   sortBanners    { ids }                按这个顺序排
+//   removeBanner   { id }                 删掉这一张，顺手把云存储里的图也删了
 //   trace          { seriesId, materialId, madeOn, excludeId? }   按规则算出下一个溯源码
 // 溯源码的规则是「品类码-材质码-年月日-当天第几件」，第几件是这天全部作品一起数。
 //
@@ -27,6 +31,8 @@ const fail = (code, msg) => ({ ok: false, code, msg });
 const MADE_ON = /^\d{4}\.\d{2}\.\d{2}$/;
 // 品类码、材质码：1 到 4 位字母或数字
 const SHORT_CODE = /^[A-Za-z0-9]{1,4}$/;
+// 轮播图点进去的去处：商品（series）、某件作品（piece），或者不跳
+const LINK_TYPES = ["none", "series", "piece"];
 const text = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0);
 const yuan = (fen) => {
@@ -80,6 +86,16 @@ function nextTrace(series, material, madeOn, count) {
   if (!series || !material || !SHORT_CODE.test(series.code || "") || !SHORT_CODE.test(material.code || "") || day.length !== 6) return "";
   return `${series.code}-${material.code}-${day}-${String(count + 1).padStart(2, "0")}`;
 }
+
+// 轮播图给页面用的附加字段：跳转目标的名字。目标已经删了就是空串，页面上提示重新选
+const bannerList = (banners, series, pieces) =>
+  banners.slice().sort(bySort).map((b) => ({
+    ...b,
+    linkName: b.linkType === "series" ? (series.find((s) => s._id === b.linkId) || {}).name || "" : b.linkType === "piece" ? (pieces.find((p) => p._id === b.linkId) || {}).name || "" : "",
+  }));
+
+// 云存储里的图顺手删掉。不是云存储的路径（包里的演示图）、或者文件已经不在了，都不算错
+const dropFile = (fileID) => (fileID && fileID.indexOf("cloud://") === 0 ? cloud.deleteFile({ fileList: [fileID] }).catch(() => null) : null);
 
 // 把新结构补齐。可以重复跑：已有的不动
 async function ensureCatalog() {
@@ -244,6 +260,58 @@ exports.main = async (event) => {
       const res = await db.collection("series").doc(d.id).remove().catch(() => ({ stats: { removed: 0 } }));
       if (!res.stats || !res.stats.removed) return fail("NOT_FOUND", "没有找到这个商品");
       return { ok: true };
+    }
+
+    // ---------- 首页轮播图 ----------
+    case "listBanners": {
+      const [banners, series, pieces] = await Promise.all([all("banners"), all("series"), all("pieces")]);
+      return { ok: true, banners: bannerList(banners, series, pieces) };
+    }
+
+    case "saveBanner": {
+      const image = text(d.image, 200);
+      if (!image) return fail("INVALID", "请上传图片");
+      const linkType = d.linkType || "none";
+      if (!LINK_TYPES.includes(linkType)) return fail("INVALID", "跳转类型不对");
+      const linkId = linkType === "none" ? "" : text(d.linkId, 64);
+      if (linkType !== "none" && !linkId) return fail("INVALID", "请选择点击后跳到的商品或作品");
+      const [banners, series, pieces] = await Promise.all([all("banners"), all("series"), all("pieces")]);
+      if (linkType === "series" && !series.some((s) => s._id === linkId)) return fail("INVALID", "跳转的商品已经不在了，请重新选择");
+      if (linkType === "piece" && !pieces.some((p) => p._id === linkId)) return fail("INVALID", "跳转的作品已经不在了，请重新选择");
+      const fields = { image, title: text(d.title, 20), subtitle: text(d.subtitle, 30), linkType, linkId, updatedAt: now };
+      if (d.id) {
+        const { data: old } = await db.collection("banners").doc(d.id).get().catch(() => ({ data: null }));
+        if (!old) return fail("NOT_FOUND", "没有找到这张轮播图");
+        const data = Object.assign({}, fields, { enabled: d.enabled === undefined ? !!old.enabled : !!d.enabled });
+        await db.collection("banners").doc(d.id).update({ data });
+        // 换了图：旧图从云存储里删掉，不积垃圾
+        if (old.image !== image) await dropFile(old.image);
+        return { ok: true, banners: bannerList(banners.map((b) => (b._id === d.id ? Object.assign({}, b, data) : b)), series, pieces), id: d.id };
+      }
+      const sort = Math.max(0, ...banners.map((b) => b.sort || 0)) + 1;
+      const data = Object.assign({}, fields, { enabled: d.enabled === undefined ? true : !!d.enabled });
+      const { _id } = await db.collection("banners").add({ data: Object.assign({ sort, createdAt: now }, data) });
+      return { ok: true, banners: bannerList(banners.concat([Object.assign({ _id, sort, createdAt: now }, data)]), series, pieces), id: _id };
+    }
+
+    case "sortBanners": {
+      const ids = Array.isArray(d.ids) ? d.ids : [];
+      for (let i = 0; i < ids.length; i += 1) {
+        await db.collection("banners").doc(ids[i]).update({ data: { sort: i + 1 } }).catch(() => null);
+      }
+      const [banners, series, pieces] = await Promise.all([all("banners"), all("series"), all("pieces")]);
+      return { ok: true, banners: bannerList(banners, series, pieces) };
+    }
+
+    case "removeBanner": {
+      // 先把这一张读出来：删掉以后要顺手清掉它的图
+      const { data: old } = await db.collection("banners").doc(d.id).get().catch(() => ({ data: null }));
+      if (!old) return fail("NOT_FOUND", "没有找到这张轮播图");
+      const res = await db.collection("banners").doc(d.id).remove().catch(() => ({ stats: { removed: 0 } }));
+      if (!res.stats || !res.stats.removed) return fail("NOT_FOUND", "没有找到这张轮播图");
+      await dropFile(old.image);
+      const [banners, series, pieces] = await Promise.all([all("banners"), all("series"), all("pieces")]);
+      return { ok: true, banners: bannerList(banners, series, pieces) };
     }
 
     // 溯源码预览：新建档案时，商品、材质、日期一变就问一次。excludeId 是正在编辑的那件，不算进当天的数

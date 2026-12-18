@@ -17,12 +17,14 @@
     "pages/settings/profile",
     "pages/work/home/home",
     "pages/work/orders/orders",
+    "pages/work/order/order",
     "pages/work/pieces/pieces",
     "pages/work/new/new",
     "pages/work/products/products",
     "pages/work/product/product",
     "pages/work/families/families",
     "pages/work/materials/materials",
+    "pages/work/banners/banners",
     "pages/work/more/more"
   ],
   "window": {

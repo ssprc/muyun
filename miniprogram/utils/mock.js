@@ -14,6 +14,8 @@ const MADE_ON = /^\d{4}\.\d{2}\.\d{2}$/;
 const TRACE = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 // 品类码、材质码：1 到 4 位字母或数字
 const SHORT_CODE = /^[A-Za-z0-9]{1,4}$/;
+// 轮播图点进去的去处：商品（series）、某件作品（piece），或者不跳
+const LINK_TYPES = ["none", "series", "piece"];
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const today = () => fmt.date(Date.now());
@@ -62,7 +64,7 @@ function load() {
   } catch (e) {
     saved = null;
   }
-  if (saved && ["pieces", "orders", "addresses", "series", "families", "materials"].every((k) => Array.isArray(saved[k]))) return saved;
+  if (saved && ["pieces", "orders", "addresses", "series", "families", "materials", "banners"].every((k) => Array.isArray(saved[k]))) return saved;
 
   const now = Date.now();
   const fresh = {
@@ -72,10 +74,11 @@ function load() {
     favorites: clone(seeds.favorites),
     user: clone(seeds.user),
     addresses: clone(seeds.addresses),
-    // 系列是界面最上层的分组，series 是商品（和云端集合同名），materials 是材质库。商家都能改，所以放进可变的 state
+    // 系列是界面最上层的分组，series 是商品（和云端集合同名），materials 是材质库，banners 是首页轮播图。商家都能改，所以放进可变的 state
     families: clone(seeds.families),
     series: clone(seeds.series),
     materials: clone(seeds.materials),
+    banners: clone(seeds.banners),
   };
   wx.setStorageSync(KEY, fresh);
   return fresh;
@@ -189,6 +192,13 @@ function publicSeries(state, s) {
 
 const seriesList = (state) => state.series.filter((s) => s.listed).slice().sort(bySort).map((s) => publicSeries(state, s));
 
+// 轮播图列表：按 sort 排，带上跳转目标的名字。目标已经删了就是空串
+const bannerList = (state) =>
+  state.banners.slice().sort(bySort).map((b) => ({
+    ...b,
+    linkName: b.linkType === "series" ? (byId(state.series, b.linkId) || {}).name || "" : b.linkType === "piece" ? (byId(state.pieces, b.linkId) || {}).name || "" : "",
+  }));
+
 // 商品页的材质筛选：这些作品按材质各有多少件。材质库里的排前面，对不上材质库的旧作品排在后面
 function materialCounts(state, pieces) {
   const count = new Map();
@@ -230,7 +240,7 @@ const seqOf = (code) => {
 const fail = (code, msg) => ({ ok: false, code, msg });
 const ORDER = { sale: 0, pendingClaim: 1, sold: 2, claimed: 3 };
 
-// 商家的目录管理：系列、材质、商品的增改删和排序，外加溯源码预览。一个接口管，action 区分做哪件事
+// 商家的目录管理：系列、材质、商品、首页轮播图的增改删和排序，外加溯源码预览。一个接口管，action 区分做哪件事
 function catalog(state, data) {
   const now = Date.now();
   const nextSort = (list) => Math.max(0, ...list.map((x) => x.sort || 0)) + 1;
@@ -355,6 +365,50 @@ function catalog(state, data) {
       return { ok: true };
     }
 
+    // ---------- 首页轮播图 ----------
+    case "listBanners":
+      return { ok: true, banners: bannerList(state) };
+
+    case "saveBanner": {
+      const image = text(data.image, 200);
+      if (!image) return fail("INVALID", "请上传图片");
+      const linkType = data.linkType || "none";
+      if (!LINK_TYPES.includes(linkType)) return fail("INVALID", "跳转类型不对");
+      const linkId = linkType === "none" ? "" : text(data.linkId, 64);
+      if (linkType !== "none" && !linkId) return fail("INVALID", "请选择点击后跳到的商品或作品");
+      if (linkType === "series" && !byId(state.series, linkId)) return fail("INVALID", "跳转的商品已经不在了，请重新选择");
+      if (linkType === "piece" && !byId(state.pieces, linkId)) return fail("INVALID", "跳转的作品已经不在了，请重新选择");
+      const fields = { image, title: text(data.title, 20), subtitle: text(data.subtitle, 30), linkType, linkId, updatedAt: now };
+      let id = data.id;
+      if (id) {
+        const old = byId(state.banners, id);
+        if (!old) return fail("NOT_FOUND", "没有找到这张轮播图");
+        Object.assign(old, fields, { enabled: data.enabled === undefined ? !!old.enabled : !!data.enabled });
+      } else {
+        id = uid();
+        state.banners.push(Object.assign({ _id: id, sort: nextSort(state.banners), createdAt: now }, fields, { enabled: data.enabled === undefined ? true : !!data.enabled }));
+      }
+      save(state);
+      return { ok: true, banners: bannerList(state), id };
+    }
+
+    case "sortBanners": {
+      (Array.isArray(data.ids) ? data.ids : []).forEach((id, i) => {
+        const b = byId(state.banners, id);
+        if (b) b.sort = i + 1;
+      });
+      save(state);
+      return { ok: true, banners: bannerList(state) };
+    }
+
+    case "removeBanner": {
+      const i = state.banners.findIndex((b) => b._id === data.id);
+      if (i < 0) return fail("NOT_FOUND", "没有找到这张轮播图");
+      state.banners.splice(i, 1);
+      save(state);
+      return { ok: true, banners: bannerList(state) };
+    }
+
     // 溯源码预览：新建档案时，商品、材质、日期一变就问一次
     case "trace": {
       const madeOn = MADE_ON.test(data.madeOn || "") ? data.madeOn : today();
@@ -380,7 +434,7 @@ function execute(name, data = {}) {
     case "getHome":
       return {
         ok: true,
-        banners: clone(seeds.banners.filter((b) => b.enabled).sort((a, b) => a.sort - b.sort)),
+        banners: clone(state.banners.filter((b) => b.enabled).sort(bySort)),
         // 放到首页首位的那件排最前，其余按编号
         pieces: state.pieces
           .filter((p) => statusOf(p) === "sale")
@@ -740,9 +794,10 @@ function execute(name, data = {}) {
         orders: state.orders.filter((o) => o.user === LOCAL_USER).sort((a, b) => b.placedAt - a.placedAt).map(orderView),
       };
 
+    // 本地演示的当前用户既是买家也是商家（adminCheck 恒为 true），所以不校验 user，和 listOrders 一样任何订单都看得到
     case "getOrder": {
       const o = byId(state.orders, data.orderId);
-      if (!o || o.user !== LOCAL_USER) return fail("NOT_FOUND", "没有找到这笔订单");
+      if (!o) return fail("NOT_FOUND", "没有找到这笔订单");
       return { ok: true, order: orderView(o), logistics: clone(seeds.logistics) };
     }
 
