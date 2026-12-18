@@ -1,0 +1,27 @@
+/* 商家 · 轮播图管理 */
+/* 和系列、材质管理页一样，说明文字到第一个字段之间不留 24px（app.wxss 的 .wx-field-first 只对地址簿生效） */
+.wx-form-section .wx-field-first { margin-top: 0; }
+.wx-addrow { margin-top: 16px; }
+/* 首页的轮播是正方形（pages/home 的 .wx-slide），预览框也按 1:1，商家看到的就是首页裁出来的样子；半宽 */
+.wx-cover { width: 50%; }
+.wx-cover .wx-img { aspect-ratio: 1 / 1; }
+.wx-cover-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  /* 虚线只能用 border 画，而且不能用 0.5px：iOS 的内核会把那么细的虚线画得几乎看不见 */
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 12px;
+}
+.wx-cover-label { margin-top: 4px; color: var(--muted); }
+.wx-addacts { display: flex; align-items: center; gap: 16px; margin-top: 32px; }
+/* 一张轮播图占两行：上面是缩略图、字和开关，下面是操作。分隔线画在外层，行里不画 */
+.wx-banner { box-shadow: inset 0 -0.5px 0 var(--line); }
+.wx-banner .wx-row { padding-bottom: 0; box-shadow: none; }
+.wx-banner .wx-row .wx-img { width: 72px; height: 72px; }
+/* 正在表单里改的那一张，底色换成纸色 */
+.wx-banner.is-editing { background: var(--paper); }
+.wx-row-l .wx-small { margin-top: 0; }

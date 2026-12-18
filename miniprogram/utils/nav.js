@@ -43,9 +43,10 @@ module.exports = {
   workPieces: () => replace(WORK_ROOTS.pieces),
   workMore: () => replace(WORK_ROOTS.more),
   workNew: (id) => to(`/pages/work/new/new${id ? `?id=${id}` : ""}`),
-  // 商家的目录管理：系列、材质、商品
+  // 商家的目录管理：系列、材质、商品、首页轮播图
   workFamilies: () => to("/pages/work/families/families"),
   workMaterials: () => to("/pages/work/materials/materials"),
   workProducts: () => to("/pages/work/products/products"),
   workProduct: (id) => to(`/pages/work/product/product${id ? `?id=${id}` : ""}`),
+  workBanners: () => to("/pages/work/banners/banners"),
 };

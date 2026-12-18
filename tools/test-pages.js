@@ -1036,6 +1036,8 @@ const restartApi = () => {
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/products/products");
     p.goMaterials();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
+    p.goBanners();
+    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/banners/banners");
     p.pickTheme();
     lastCall("showActionSheet").arg.success({ tapIndex: 1 });
     assert.strictEqual(p.data.theme, "dark");
@@ -1123,6 +1125,106 @@ const restartApi = () => {
     p.remove(ev({ id: lt._id }));
     await until(() => p.data.list.length === 3);
     assert.deepStrictEqual(p.data.list.map((m) => m.name), ["大红酸枝", "微凹黄檀", "交趾黄檀（老料）"]);
+  });
+
+  await test("商家 · 轮播图管理：列表带跳转目标和开关；新建要传图，选了跳转就得选目标；上移下移、行上开关、编辑、删除；首页跟着变", async () => {
+    const p = load("pages/work/banners/banners.js");
+    p.onShow();
+    await until(() => p.data.loaded);
+    assert.deepStrictEqual(
+      p.data.list.map((b) => [b.title, b.linkType, b.linkName, b.enabled]),
+      [["龟背竹杯垫", "series", "龟背竹杯垫", true], ["双色 · No. 0007", "piece", "龟背竹杯垫 · 双色", true], ["茶则 · 一叶", "piece", "茶则 · 一叶", true]],
+    );
+    assert.ok(p.data.series.length >= 4 && p.data.pieces.length >= 6, "商品和作品的清单读进来了，给 picker 用");
+    assert.deepStrictEqual(p.data.targets, [], "一开始是不跳转，没有可选的目标");
+
+    // 没传图不能保存
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "请上传图片");
+    // 选图：先压到质量 80 再传
+    global.wx.chooseMedia = () => Promise.resolve({ tempFiles: [{ tempFilePath: "wxfile://banner.jpg" }] });
+    let compressed = "";
+    global.wx.compressImage = ({ src, quality, success }) => {
+      compressed = `${src}@${quality}`;
+      success({ tempFilePath: "wxfile://banner-small.jpg" });
+    };
+    await p.pickImage();
+    delete global.wx.chooseMedia;
+    delete global.wx.compressImage;
+    assert.deepStrictEqual([compressed, p.data.form.image, p.data.uploading], ["wxfile://banner.jpg@80", "wxfile://banner-small.jpg", false]);
+
+    p.onField(ev({ key: "title" }, { value: "流金新到" }));
+    p.onField(ev({ key: "subtitle" }, { value: "金纹沿着叶缘流了一圈" }));
+    // 选了「作品」就得选一件：清单是全部作品，按编号
+    p.pickLinkType(ev({ key: "piece" }));
+    assert.strictEqual(p.data.form.linkType, "piece");
+    assert.deepStrictEqual([p.data.targets.length, p.data.targetNames[0]], [p.data.pieces.length, `No. ${p.data.pieces[0].no} · ${p.data.pieces[0].name}`]);
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "请选择跳转到的作品");
+    p.onTarget(ev({}, { value: 2 }));
+    const picked = p.data.pieces[2];
+    assert.deepStrictEqual([p.data.form.linkId, p.data.targetLabel], [picked._id, `No. ${picked.no} · ${picked.name}`]);
+    // 换了跳转类型：原来选的目标不再对，清掉重选；商品和作品各用各的清单
+    p.pickLinkType(ev({ key: "series" }));
+    assert.strictEqual(p.data.form.linkId, "");
+    assert.deepStrictEqual(p.data.targetNames, p.data.series.map((s) => s.name));
+    p.pickLinkType(ev({ key: "piece" }));
+    p.onTarget(ev({}, { value: 2 }));
+    p.toggleEnabled();
+    assert.strictEqual(p.data.form.enabled, false);
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "已添加");
+    assert.strictEqual(p.data.list.length, 4, "新加的排在最后");
+    assert.strictEqual(p.data.form.image, "", "保存后表单清空");
+    const added = p.data.list[3];
+    assert.deepStrictEqual([added.title, added.linkType, added.linkId, added.linkName, added.enabled, added.image], ["流金新到", "piece", picked._id, picked.name, false, "wxfile://banner-small.jpg"]);
+    assert.strictEqual(p.data.form.enabled, true, "表单清空后开关回到开");
+
+    // 上移两次到第二：首页上启用的也按这个顺序
+    await p.move(ev({ id: added._id, step: -1 }));
+    await p.move(ev({ id: added._id, step: -1 }));
+    assert.deepStrictEqual(p.data.list.map((b) => b.title), ["龟背竹杯垫", "流金新到", "双色 · No. 0007", "茶则 · 一叶"]);
+    assert.deepStrictEqual(
+      ["b1", "b2", "b3", added._id].map((id) => state().banners.find((b) => b._id === id).sort),
+      [1, 3, 4, 2],
+    );
+    // 行上的开关：本地先翻，保存以后以后端为准
+    await p.toggleRow(ev({ id: added._id }));
+    assert.strictEqual(p.data.list.find((b) => b._id === added._id).enabled, true);
+    assert.strictEqual(state().banners.find((b) => b._id === added._id).enabled, true);
+
+    // 编辑：点「改」把这一张填进表单，目标跟着带出来；改标题保存
+    p.edit(ev({ id: "b1" }));
+    assert.deepStrictEqual([p.data.form.id, p.data.form.image, p.data.form.title, p.data.form.linkType, p.data.form.linkId, p.data.targetLabel], ["b1", "/images/leaf-duo.jpg", "龟背竹杯垫", "series", "s-guibeizhu", "龟背竹杯垫"]);
+    p.onField(ev({ key: "title" }, { value: "龟背竹杯垫 · 新配色" }));
+    await p.save();
+    assert.strictEqual(lastCall("showToast").arg.title, "已保存");
+    assert.strictEqual(state().banners.find((b) => b._id === "b1").title, "龟背竹杯垫 · 新配色");
+    assert.strictEqual(p.data.form.id, "", "保存后表单清空");
+    // 点了「改」再点「取消」
+    p.edit(ev({ id: "b2" }));
+    p.cancelEdit();
+    assert.strictEqual(p.data.form.id, "");
+    // 表单里正开着的那一张，行上的开关也带动表单
+    p.edit(ev({ id: "b3" }));
+    await p.toggleRow(ev({ id: "b3" }));
+    assert.strictEqual(p.data.form.enabled, false);
+    await p.toggleRow(ev({ id: "b3" }));
+    assert.strictEqual(p.data.form.enabled, true);
+
+    // 首页：只显示启用的，按排好的顺序
+    const home = load("pages/home/home.js");
+    home.onShow();
+    await until(() => !home.data.loading);
+    assert.deepStrictEqual(home.data.banners.map((b) => [b._id, b.title]), [["b1", "龟背竹杯垫 · 新配色"], [added._id, "流金新到"], ["b2", "双色 · No. 0007"], ["b3", "茶则 · 一叶"]]);
+
+    // 删除：表单里正开着它的话也一起清掉
+    p.edit(ev({ id: added._id }));
+    p.remove(ev({ id: added._id }));
+    await until(() => p.data.list.length === 3);
+    assert.strictEqual(lastCall("showToast").arg.title, "已删除");
+    assert.strictEqual(p.data.form.id, "");
+    assert.ok(!state().banners.some((b) => b._id === added._id));
   });
 
   await test("商家 · 商品管理 → 商品编辑：新建、改所属系列和品类码、可定制的材质；下面有作品的删不掉", async () => {
@@ -1226,7 +1328,8 @@ const restartApi = () => {
     assert.strictEqual(lastCall("showModal").arg.title, "重置演示数据");
     await sleep(250);
     assert.strictEqual(pieceOf("0007").owner, "");
-    assert.deepStrictEqual(Object.keys(state()).sort(), ["addresses", "families", "favorites", "materials", "orders", "pieces", "seq", "series", "user"]);
+    assert.strictEqual(state().banners.find((b) => b._id === "b1").title, "龟背竹杯垫", "改过的轮播图也回到种子");
+    assert.deepStrictEqual(Object.keys(state()).sort(), ["addresses", "banners", "families", "favorites", "materials", "orders", "pieces", "seq", "series", "user"]);
   });
 
   console.log(`\n${passed} 组通过${failed ? `，${failed} 组失败` : ""}`);
