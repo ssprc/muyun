@@ -397,6 +397,24 @@ const todayCode = () => {
     assert.ok(orders.every((o) => o.piece && o.piece.no && o.amountFen > 0 && !("user" in o)));
   });
 
+  await test("商家订单详情：买家看自己的；本地演示里当前用户就是主理人，别人下的订单也看得到；返回里不带买家标识", async () => {
+    // 买家看自己的
+    const mine = await call("getOrder", { orderId: "local-o1" });
+    assert.deepStrictEqual([mine.order._id, "user" in mine.order, mine.logistics.carrier], ["local-o1", false, "顺丰速运"]);
+    // 另一个买家的订单。真实云环境里主理人靠 ADMIN_OPENIDS 白名单看得了它（见 test-cloud）；本地演示的
+    // adminCheck 恒为 true、当前用户就是主理人，所以和 listOrders 一样不校验 user。「买家看不了别人的」在演示模式里模拟不出来
+    const stranger = { ...order("local-o1"), _id: "local-o-other", user: "other-buyer" };
+    store[mock.KEY].orders.push(stranger);
+    try {
+      const seen = await call("getOrder", { orderId: "local-o-other" });
+      assert.deepStrictEqual([seen.order._id, seen.order.piece.no, "user" in seen.order], ["local-o-other", "0005", false], "主理人能看任何订单，不带买家标识");
+      assert.ok(!(await call("getOrders")).orders.some((o) => o._id === "local-o-other"), "买家这头的订单列表里仍然没有它");
+    } finally {
+      store[mock.KEY].orders = store[mock.KEY].orders.filter((o) => o._id !== "local-o-other");
+    }
+    await failsWith(call("getOrder", { orderId: "nope" }), "NOT_FOUND");
+  });
+
   await test("商家：溯源码——预览按规则算，没填就自动生成，手填的查格式和重复；材质和日期不对会被拦下", async () => {
     // 用一个肯定没用过的日期：前面的测试今天已经建过作品，当天的序号不是从 01 开始
     const day = "2031.02.03";

@@ -1023,6 +1023,32 @@ const DAY = 24 * 3600 * 1000;
     await failsWith(w.call("confirmReceipt", { orderId: order._id }), "STATE");
   });
 
+  await test("订单详情：买家只能看自己的；主理人能看任何订单，返回里不带买家标识；主理人打开发货满 10 天的订单也会自动确认收货，作品入藏给买家", async () => {
+    const w = world();
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    const mine = await w.call("getOrder", { orderId: order._id });
+    assert.deepStrictEqual([mine.order._id, mine.order.state, "user" in mine.order, mine.logistics], [order._id, "unpaid", false, null]);
+    // 别的买家看不了
+    as(w.sdk, "o-buyer2");
+    await failsWith(w.call("getOrder", { orderId: order._id }), "NOT_FOUND");
+    as(w.sdk, "o-buyer");
+    // 主理人能看任何订单
+    const seen = await w.call("getOrder", { orderId: order._id }, ADMIN);
+    assert.deepStrictEqual([seen.order._id, seen.order.state, seen.order.address.name, "user" in seen.order], [order._id, "unpaid", "林晚舟", false]);
+    await failsWith(w.call("getOrder", { orderId: "nope" }, ADMIN), "NOT_FOUND");
+    // 主理人打开发货满 10 天的订单：和买家打开一样自动确认收货，作品归到买家名下（不是主理人）
+    payFor(w, order);
+    await w.get("payCallback", PAY).main(notice(order.no, order.amountFen));
+    await w.call("shipOrder", { orderId: order._id, carrier: "顺丰", trackingNo: "SF1" }, ADMIN);
+    offset = 11 * DAY;
+    const done = await w.call("getOrder", { orderId: order._id }, ADMIN);
+    offset = 0;
+    assert.deepStrictEqual([done.order.state, done.order.doneAt > 0], ["done", true]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007").owner, "o-buyer", "入藏给买家");
+    assert.deepStrictEqual((await w.call("getGallery")).pieces.map((p) => p.no), ["0007"]);
+  });
+
   // ---------- AI 写简介 ----------
   // 假的豆包接口：顶替 https.request，记下请求的内容，按 ark 的设置回话。
   // ark.status 不是 200 时回一个错误对象；ark.raw 直接指定回的原文；ark.hang 为真时不回话，等函数自己超时

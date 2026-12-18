@@ -2,6 +2,7 @@
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
+const go = require("../../../utils/nav");
 
 const TABS = [
   { key: "toShip", label: "待发货" },
@@ -102,20 +103,8 @@ createPage({
     }
   },
 
-  // 已完成的订单看收货信息；待退款的看该退哪一单
+  // 任何状态都进详情页：收货信息、物流、待退款的订单号都在那里看
   view(e) {
-    const o = (this.all || []).find((x) => x._id === e.currentTarget.dataset.id);
-    if (!o) return;
-    const lines = [`${o.piece.name}　¥${o.amountText}`, `${o.placedText} 下单`];
-    if (o.refundDue) {
-      lines.push("付款时这件作品已经售出。请在微信支付商户平台按订单号退款。");
-    } else {
-      lines.push(`${o.address.name}，${o.address.phone}`, `${o.address.region} ${o.address.detail}`);
-    }
-    wx.showModal({
-      title: `订单 ${o.no}`,
-      content: lines.join("\n"),
-      showCancel: false,
-    });
+    go.workOrder(e.currentTarget.dataset.id);
   },
 });
