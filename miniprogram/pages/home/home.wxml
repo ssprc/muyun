@@ -26,8 +26,9 @@
   </block>
 
   <block wx:else>
-    <!-- 招牌浮在通栏首图上（加载中是一个空的展柜）：钉在屏幕顶上，向下滑时渐隐，透明度是 mastAlpha -->
-    <view wx:if="{{hero && mastAlpha > 0}}" class="wx-mast wx-mast-float" style="padding-top: {{statusBarHeight + 8}}px; opacity: {{mastAlpha}};" bindlongpress="resetDemo">
+    <!-- 招牌浮在通栏首图上（加载中是一个空的展柜）：钉在屏幕顶上，向下滑时渐隐，透明度是 mastAlpha。
+         有首图它就一直在页面里，透明到 0 也不删节点——删了再建会闪，而且下面 wx:else 的页内版会趁虚插进来，把整页顶一下 -->
+    <view wx:if="{{hero}}" class="wx-mast wx-mast-float {{mastAlpha > 0 ? '' : 'is-gone'}}" style="padding-top: {{statusBarHeight + 8}}px; opacity: {{mastAlpha}};" aria-hidden="{{mastAlpha <= 0}}" bindlongpress="resetDemo">
       <block wx:if="{{loading}}">
         <view class="wx-seal wx-skel"></view>
         <view class="wx-skel wx-skel-line wx-skel-mark"></view>
@@ -37,7 +38,7 @@
         <view class="wx-wordmark">物相</view>
       </block>
     </view>
-    <!-- 没有轮播图：没有首图可压，招牌回到页面里 -->
+    <!-- 没有首图可压：招牌回到页面里（只有 hero 为假才走这里，和透明度无关） -->
     <block wx:else>
       <nav />
       <view class="wx-mast" bindlongpress="resetDemo">

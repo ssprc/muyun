@@ -2,6 +2,9 @@
    它不在页面的 .wx 里面，所以语义令牌要在这里重新映射一次。 */
 @import "../theme.wxss";
 
+/* 磨砂玻璃：墙色 78% 不透明 + 强虚化，内容从下面滚过去时只留一点影子，字始终看得清。
+   translateZ(0) 把标签栏提到自己的合成层：iOS 上带淡入动画的图片会被提成独立图层，
+   不这么做的话卡片会画到固定定位的标签栏上面（首页整页滚动时看得到）。 */
 .tabbar {
   position: fixed;
   right: 0;
@@ -11,7 +14,10 @@
   display: flex;
   padding: 8px 0 20px;
   box-shadow: inset 0 0.5px 0 var(--line);
-  background: var(--veil);
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+  transform: translateZ(0);
   color: var(--muted);
   font-family: var(--font-body);
 }

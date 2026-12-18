@@ -33,7 +33,7 @@
       <view wx:elif="{{loaded}}" class="wx-empty">
         <wicon name="seal" size="56" class="wx-empty-ic" />
         <view class="wx-h2">这里还没有作品</view>
-        <view class="wx-p">点底栏中间的加号新建一份档案，作品就有了编号和认领码。</view>
+        <view class="wx-p">点底栏的「新建」建一份档案，作品就有了编号和认领码。</view>
       </view>
     </view>
   </view>
