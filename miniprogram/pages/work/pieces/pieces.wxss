@@ -1,5 +1,9 @@
 /* 商家 · 作品管理 */
 
+/* 认领中的行：认领人一行是头像 + 昵称，整体靠右和上一行的状态对齐 */
+.wx-claimer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.wx-claimer-avatar { flex: none; width: 24px; height: 24px; border-radius: 999px; background: var(--vitrine); }
+
 /* 列表行里的操作按钮：一排小文字按钮，靠右对齐 */
 .wx-row-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 .wx-row-acts .wx-btn-text { min-height: 36px; font-size: 13px; }
