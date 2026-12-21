@@ -1,7 +1,8 @@
 // 商家处理认领和线下售出，仅主理人可调。一个函数管这几样，action 区分做哪件事：
 //   confirm   { id }   确认入藏：认领人成为主人（owner = claimer，claimedAt = 今天），清空 claimer
 //   revoke    { id }   撤销认领：认领中的清空 claimer，回到在售（标记过已售的回到已售）；
-//                       已入藏的清空 owner 和 claimedAt（买家退货、认错了人）
+//                       已入藏的清空 owner、claimedAt 和 orderId（买家退货、认错了人）。
+//                       orderId 要一起清：站内交易的作品付款时锁着订单号，只清主人它会一直卡在「已售」
 //   markSold  { id }   标记已售：线下卖掉了，公开显示「已售出」、不显示价格
 //   unmarkSold { id }  撤销已售：回到在售
 //   backfill  {}       给老数据补上 claimer / claimAt / soldAt 三个字段（部署后跑一次，可重复跑）
@@ -51,7 +52,7 @@ exports.main = async (event) => {
         return { ok: true };
       }
       if (p.owner) {
-        const { stats } = await db.collection("pieces").where({ _id: id, owner: p.owner }).update({ data: { owner: "", claimedAt: "" } });
+        const { stats } = await db.collection("pieces").where({ _id: id, owner: p.owner }).update({ data: { owner: "", claimedAt: "", orderId: "" } });
         if (stats.updated !== 1) return fail("STATE", "入藏刚刚发生了变化，请刷新后重试");
         return { ok: true };
       }

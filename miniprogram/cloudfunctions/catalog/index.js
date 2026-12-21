@@ -60,7 +60,7 @@ const materialList = (materials, series, pieces) =>
     customCount: series.filter((s) => (s.customMaterialIds || []).includes(m._id)).length,
   }));
 
-// 商品给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算
+// 商品给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算，件数不含下架的（和 getSeries、getSeriesDetail 一个口径）
 function publicSeries(families, materials, pieces, s) {
   const mine = pieces.filter((p) => p.seriesId === s._id).map((p) => ({ ...p, status: statusOf(p) }));
   const sale = mine.filter((p) => p.status === "sale");
@@ -73,7 +73,7 @@ function publicSeries(families, materials, pieces, s) {
     ...s,
     familyName: family ? family.name : "",
     customMaterials: ids.map((id) => (materials.find((m) => m._id === id) || {}).name).filter(Boolean),
-    pieceCount: mine.length,
+    pieceCount: mine.filter((p) => p.status !== "hidden").length,
     onSaleCount: sale.length,
     collectedCount: mine.filter((p) => p.status === "claimed").length,
     priceText: prices.length ? (low === high ? `¥${yuan(low)}` : `¥${yuan(low)}–¥${yuan(high)}`) : "",

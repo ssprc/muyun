@@ -10,6 +10,7 @@ const yuan = (fen) => {
 };
 
 // 商品页要两样：顶部的系列切换（families），和每个系列下的商品。件数、已入藏件数、价格区间、可定制的材质名都现算。
+// 件数不含下架的，和商品详情页摆出来的列表对得上；catalog 和 mock 里算件数也是这个口径。
 // 界面上的叫法：系列是最上面的分组，商品是器型（数据里的 series）。
 // families、materials 是后加的集合，还没建时按空的算。
 exports.main = async () => {
@@ -29,7 +30,7 @@ exports.main = async () => {
       ...s,
       familyName: family ? family.name : "",
       customMaterials: (s.customMaterialIds || []).map((id) => (materials.data.find((m) => m._id === id) || {}).name).filter(Boolean),
-      pieceCount: mine.length,
+      pieceCount: mine.filter((p) => statusOf(p) !== "hidden").length,
       onSaleCount: prices.length,
       collectedCount: mine.filter((p) => statusOf(p) === "claimed").length,
       priceText: prices.length ? (low === high ? `¥${yuan(low)}` : `¥${yuan(low)}–¥${yuan(high)}`) : "",

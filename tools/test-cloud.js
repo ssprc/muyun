@@ -223,6 +223,8 @@ function makeSdk() {
 const CONSTANTS = {
   admin: [/^const ADMIN_OPENIDS = \[.*\];$/m, 'const ADMIN_OPENIDS = ["o-admin"];'],
   mch: [/^const SUB_MCH_ID = ".*";$/m, 'const SUB_MCH_ID = "1900000001";'],
+  // claimPiece 里预留的每人待确认认领上限，默认 0（不限）；换成 1 来测限制生效
+  limit: [/^const CLAIM_MAX_PENDING = 0;.*$/m, "const CLAIM_MAX_PENDING = 1;"],
 };
 const logs = [];
 // 执行一段函数源码：require("wx-server-sdk") 换成假实现，其余依赖（函数目录里的文件）按这个文件的位置照常解析
@@ -294,6 +296,7 @@ const as = (sdk, openid) => { sdk.__.ctx.OPENID = openid; };
 
 const ADMIN = { admin: true };
 const PAY = { mch: true };
+const LIMIT = { limit: true };
 const ADDR = { name: "林晚舟", phone: "13800002061", region: ["浙江省", "杭州市", "西湖区"], detail: "满觉陇路 12 号" };
 const HIDDEN = ["claimCode", "owner", "orderId"];
 const noLeak = (piece, where) => HIDDEN.forEach((k) => assert.ok(!(k in piece), `${where} 不应返回 ${k}`));
@@ -377,8 +380,8 @@ const DAY = 24 * 3600 * 1000;
     // 系列和材质库也写进去了：商品能对上所属的系列，材质带着材质码
     assert.deepStrictEqual(listed.families.map((f) => f.name), ["红木×文玩", "红木×热植"]);
     assert.deepStrictEqual(listed.series.filter((s) => s.familyName === "红木×文玩").map((s) => s.name), ["茶则", "镇纸", "香插"], "商品对上了所属的系列");
-    // 材质按材质库里的顺序排
-    assert.strictEqual((await w.call("getSeriesDetail", { id: "s-guibeizhu" })).materials.map((m) => `${m.name}×${m.count}`).join(","), "大红酸枝×2,微凹黄檀×1");
+    // 材质按材质库里的顺序排。No. 0001 没上架是隐藏，材质是微凹黄檀，不算进去
+    assert.strictEqual((await w.call("getSeriesDetail", { id: "s-guibeizhu" })).materials.map((m) => `${m.name}×${m.count}`).join(","), "大红酸枝×2");
     // 演示里等认领的两件，用种子里的认领码能认领
     assert.strictEqual((await w.call("claimPiece", { no: "0001", code: "1101" })).ok, true);
     assert.strictEqual((await w.call("claimPiece", { no: "0006", code: "6606" })).ok, true);
@@ -414,7 +417,8 @@ const DAY = 24 * 3600 * 1000;
     assert.deepStrictEqual(families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]], "系列按 sort 排，带着显示中的商品数");
     assert.deepStrictEqual(series.map((s) => s.name), ["龟背竹杯垫", "茶则", "镇纸", "香插"]);
     const leaf = series[0];
-    assert.deepStrictEqual([leaf.pieceCount, leaf.onSaleCount, leaf.collectedCount, leaf.priceText], [3, 2, 0, "¥148–¥168"]);
+    // 件数不含隐藏的 No. 0001：和商品详情页摆出来的两件对得上
+    assert.deepStrictEqual([leaf.pieceCount, leaf.onSaleCount, leaf.collectedCount, leaf.priceText], [2, 2, 0, "¥148–¥168"]);
     assert.deepStrictEqual([leaf.familyName, leaf.custom, leaf.customMaterials], ["红木×热植", true, ["大红酸枝", "微凹黄檀"]]);
     assert.deepStrictEqual([series[2].onSaleCount, series[2].priceText, series[2].familyName, series[2].customMaterials], [0, "", "红木×文玩", []]);
   });
@@ -423,11 +427,12 @@ const DAY = 24 * 3600 * 1000;
     const w = world();
     const { series, pieces, materials } = await w.call("getSeriesDetail", { id: "s-guibeizhu" });
     assert.strictEqual(series.name, "龟背竹杯垫");
-    // No. 0001 没上架也没人认领，是「隐藏」，不摆出来
+    // No. 0001 没上架也没人认领，是「隐藏」，不摆出来；件数和材质计数也不含它
     assert.deepStrictEqual(pieces.map((p) => p.no), ["0007", "0008"]);
     assert.ok(pieces.every((p) => p.seriesName === "龟背竹杯垫"));
+    assert.strictEqual(series.pieceCount, 2, "件数按摆出来的算");
     pieces.forEach((p) => noLeak(p, "getSeriesDetail"));
-    assert.deepStrictEqual(materials.map((m) => [m.name, m.count]), [["大红酸枝", 2], ["微凹黄檀", 1]], "材质库里的在前，按材质库的顺序");
+    assert.deepStrictEqual(materials.map((m) => [m.name, m.count]), [["大红酸枝", 2]], "只算摆出来的：微凹黄檀那一件是隐藏的，材质页签不再显示它");
     assert.deepStrictEqual([series.familyName, series.customMaterials], ["红木×热植", ["大红酸枝", "微凹黄檀"]]);
     await failsWith(w.call("getSeriesDetail", { id: "nope" }), "NOT_FOUND");
   });
@@ -508,6 +513,23 @@ const DAY = 24 * 3600 * 1000;
     assert.deepStrictEqual((await w.call("getFavorites")).pieces, []);
   });
 
+  await test("收藏列表：下架的作品不摆在里面，重新上架又回来；收藏的作品没了也不报错", async () => {
+    const w = world();
+    await w.call("toggleFavorite", { pieceId: "p-0007" });
+    // 收藏时还在售，之后被下架：从收藏列表里消失，不留一个点进去是「没有找到」的入口
+    const { piece: off } = await w.call("updatePiece", { id: "p-0007", patch: { onSale: false } }, ADMIN);
+    assert.strictEqual(off.status, "hidden");
+    assert.deepStrictEqual((await w.call("getFavorites")).pieces, [], "下架的不摆在收藏列表里");
+    await w.call("updatePiece", { id: "p-0007", patch: { onSale: true } }, ADMIN);
+    assert.deepStrictEqual((await w.call("getFavorites")).pieces.map((p) => p.no), ["0007"], "重新上架又回来");
+    // 一直是隐藏的也能有收藏记录（收藏不看他能不能看）：同样不摆出来
+    await w.call("toggleFavorite", { pieceId: "p-0001" });
+    assert.deepStrictEqual((await w.call("getFavorites")).pieces.map((p) => p.no), ["0007"]);
+    // 收藏记录指向的作品已经删了：跳过，不报错
+    w.sdk.__.table("pieces").delete("p-0001");
+    assert.deepStrictEqual((await w.call("getFavorites")).pieces.map((p) => p.no), ["0007"]);
+  });
+
   // ---------- 认领 ----------
   await test("凭档案卡认领：认领码不对会拒绝；认领后进我的展馆；别人不能重复认领；撤销入藏回到隐藏", async () => {
     const w = world();
@@ -542,10 +564,11 @@ const DAY = 24 * 3600 * 1000;
     await w.call("claimAdmin", { action: "markSold", id: "p-0008" }, ADMIN);
     await failsWith(w.call("claimPiece", { pieceId: "p-0008" }), "SOLD");
     await w.call("claimAdmin", { action: "unmarkSold", id: "p-0008" }, ADMIN);
-    // 同一个人连着点两次：只有一次写得进去
+    // 同一个人连着点两次：只有一次写得进去。后到的那次读到的是认领前的作品，被条件更新挡下，提示「刚刚被认领」
     const [first, second] = await Promise.all([w.call("claimPiece", { pieceId: "p-0007" }), w.call("claimPiece", { pieceId: "p-0007" }).catch((e) => e)]);
     assert.strictEqual(first.ok, true);
     assert.deepStrictEqual([second.code, first.piece.status, first.piece.myClaim], ["ALREADY_CLAIMED", "pendingClaim", true]);
+    assert.strictEqual(second.message, "这件作品刚刚被认领，只能查看。", "被抢先的文案对齐需求 §九");
     assert.ok(first.piece.claimAt > 0, "带认领时间");
     noLeak(first.piece, "认领人自己");
     // 别人：详情页看到「已认领」，没有价格和认领人；首页、商品页都没有它了
@@ -599,6 +622,53 @@ const DAY = 24 * 3600 * 1000;
     assert.strictEqual(after.status, "sold");
     await failsWith(w.call("claimAdmin", { action: "revoke", id: "p-0005" }, ADMIN), "STATE", "没人认领的不能撤销");
     await failsWith(w.call("claimAdmin", { action: "confirm", id: "nope" }, ADMIN), "NOT_FOUND");
+  });
+
+  await test("撤销入藏：站内交易的作品连订单号一起清掉，回到在售，不会卡在已售", async () => {
+    const w = world();
+    // 站内交易走完一遍：付款时锁上订单号，确认收货后入藏。主人和订单号都在
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0007", addressId });
+    payFor(w, order);
+    await w.get("payCallback", PAY).main(notice(order.no, order.amountFen));
+    await w.call("shipOrder", { orderId: order._id, carrier: "顺丰", trackingNo: "SF1" }, ADMIN);
+    await w.call("confirmReceipt", { orderId: order._id });
+    const before = w.sdk.__.doc("pieces", "p-0007");
+    assert.deepStrictEqual([before.owner, before.orderId, before.claimedAt > ""], ["o-buyer", order._id, true]);
+    // 买家退货：撤销入藏。只清主人的话订单号还在，这件会一直算「已售」，没有任何接口能再清它
+    await w.call("claimAdmin", { action: "revoke", id: "p-0007" }, ADMIN);
+    const after = w.sdk.__.doc("pieces", "p-0007");
+    assert.deepStrictEqual([after.owner, after.claimedAt, after.orderId], ["", "", ""], "主人、入藏日期、订单号一起清掉");
+    assert.strictEqual((await w.call("getPiece", { id: "p-0007" })).piece.status, "sale", "回到在售");
+    assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0007" })).ok, true, "能重新被认领");
+  });
+
+  await test("认领上限：常量默认 0 不限；换成 1 以后第二件被 LIMIT 拒，被拒的不写认领人；按人算，档案卡认领不受限，确认或撤销后名额释放", async () => {
+    // 仓库里的默认值是 0：连着认领两件都行，不多查一次
+    const free = world();
+    assert.strictEqual((await free.call("claimPiece", { pieceId: "p-0007" })).ok, true);
+    assert.strictEqual((await free.call("claimPiece", { pieceId: "p-0005" })).ok, true);
+    // 用源码替换把常量换成 1
+    const w = world();
+    assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0007" }, LIMIT)).ok, true, "第一件认领成功");
+    const denied = await failsWith(w.call("claimPiece", { pieceId: "p-0005" }, LIMIT), "LIMIT");
+    assert.ok(denied.message.includes("1 件"), `提示里说了上限：${denied.message}`);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0005").claimer, "", "被拒的那件没写上认领人");
+    // 同一件再点，还是「你已认领」的提示，不是上限
+    await failsWith(w.call("claimPiece", { pieceId: "p-0007" }, LIMIT), "ALREADY_CLAIMED");
+    // 档案卡认领直接入藏，不占待确认的名额
+    assert.strictEqual((await w.call("claimPiece", { no: "0006", code: "6606" }, LIMIT)).ok, true, "档案卡认领不受上限约束");
+    await failsWith(w.call("claimPiece", { pieceId: "p-0008" }, LIMIT), "LIMIT", "入藏的不算待确认，名额还是 1 件");
+    // 上限按人算：别人手里有待确认的不占我的
+    as(w.sdk, "o-buyer2");
+    assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0005" }, LIMIT)).ok, true, "别的买家不受影响");
+    await failsWith(w.call("claimPiece", { pieceId: "p-0008" }, LIMIT), "LIMIT");
+    // 商家确认入藏：认领人的待确认少一件，名额释放
+    await w.call("claimAdmin", { action: "confirm", id: "p-0005" }, ADMIN);
+    assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0008" }, LIMIT)).ok, true, "确认入藏后名额释放");
+    // 商家撤销认领：也释放
+    await w.call("claimAdmin", { action: "revoke", id: "p-0008" }, ADMIN);
+    assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0008" }, LIMIT)).ok, true, "撤销认领后名额释放");
   });
 
   await test("署名：认领时填了就存成认领人的昵称；没填不动", async () => {
@@ -707,6 +777,7 @@ const DAY = 24 * 3600 * 1000;
     assert.deepStrictEqual(first.series.map((s) => [s.name, s.familyName]), [["龟背竹杯垫", "红木×热植"], ["茶则", "红木×文玩"], ["镇纸", "红木×文玩"], ["香插", "红木×文玩"]], "商品按 sort 排");
     const leaf = first.series[0];
     assert.deepStrictEqual([leaf.code, leaf.custom, leaf.customMaterials], ["BJ", true, ["大红酸枝", "微凹黄檀"]]);
+    assert.strictEqual(leaf.pieceCount, 2, "件数不含隐藏的 No. 0001，和买家那头的 getSeries 一个口径");
 
     // 系列：重名不行，下面还有商品的不能删，能改名和排序
     await failsWith(w.call("catalog", { action: "saveFamily", name: "  " }, ADMIN), "INVALID");
@@ -905,9 +976,9 @@ const DAY = 24 * 3600 * 1000;
     const { piece: cleared } = await w.call("updatePiece", { id: two._id, patch: { traceCode: "" } }, ADMIN);
     assert.deepStrictEqual([cleared.traceCode, cleared.seqOfDay], ["", 0], "溯源码可以清空");
 
-    // 商品页的材质筛选数据：按材质各有多少件
+    // 商品页的材质筛选数据：按材质各有多少件，隐藏的（微凹黄檀那件 No. 0001）不算
     const detail = await w.call("getSeriesDetail", { id: "s-guibeizhu" });
-    assert.deepStrictEqual(detail.materials.map((m) => [m.name, m.count]), [["大红酸枝", 2], ["微凹黄檀", 1], ["交趾黄檀", 1]]);
+    assert.deepStrictEqual(detail.materials.map((m) => [m.name, m.count]), [["大红酸枝", 2], ["交趾黄檀", 1]]);
   });
 
   await test("作品管理：新建的编号接着现有的往后排，首页首位只有一件，已入藏的不能改成上架", async () => {

@@ -8,6 +8,7 @@ const KEY = "wuxiang.mock.v4";
 const LOCAL_USER = "local-user";
 const PAY_LIMIT = 15 * 60 * 1000;            // 未付款订单保留 15 分钟，超时关闭
 const AUTO_RECEIPT = 10 * 24 * 3600 * 1000;  // 发货后 10 天自动确认收货
+const CLAIM_MAX_PENDING = 0; // 每人同时待确认的认领上限，0 表示不限；出现滥用再开
 // 生产日期的写法和入档日期一样：2026.12.15
 const MADE_ON = /^\d{4}\.\d{2}\.\d{2}$/;
 // 溯源码：品类码-材质码-年月日-当天第几件，各段是字母或数字。手填的也按这个格式查
@@ -172,7 +173,7 @@ function materialList(state) {
   }));
 }
 
-// 商品给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算
+// 商品给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算，件数不含下架的
 function publicSeries(state, s) {
   const list = state.pieces.filter((p) => p.seriesId === s._id).map((p) => ({ ...p, status: statusOf(p) }));
   const sale = list.filter((p) => p.status === "sale");
@@ -185,7 +186,7 @@ function publicSeries(state, s) {
     ...s,
     familyName: family ? family.name : "",
     customMaterials: ids.map((id) => (byId(state.materials, id) || {}).name).filter(Boolean),
-    pieceCount: list.length,
+    pieceCount: list.filter((p) => p.status !== "hidden").length,
     onSaleCount: sale.length,
     collectedCount: list.filter((p) => p.status === "claimed").length,
     priceText: prices.length ? (low === high ? `¥${fmt.yuan(low)}` : `¥${fmt.yuan(low)}–${fmt.yuan(high)}`) : "",
@@ -460,8 +461,8 @@ function execute(name, data = {}) {
         ok: true,
         series: publicSeries(state, s),
         pieces: mine.map((p) => publicPiece(p, state)),
-        // 材质筛选用：各材质有多少件
-        materials: materialCounts(state, all),
+        // 材质筛选用：各材质有多少件。按摆出来的那些算，和列表对得上
+        materials: materialCounts(state, mine),
       };
     }
 
@@ -488,7 +489,8 @@ function execute(name, data = {}) {
     case "getFavorites":
       return {
         ok: true,
-        pieces: state.favorites.map((id) => byId(state.pieces, id)).filter(Boolean).map((p) => publicPiece(p, state)),
+        // 下架的作品不摆在收藏列表里
+        pieces: state.favorites.map((id) => byId(state.pieces, id)).filter((p) => p && statusOf(p) !== "hidden").map((p) => publicPiece(p, state)),
       };
 
     case "toggleFavorite": {
@@ -569,7 +571,7 @@ function execute(name, data = {}) {
     }
 
     // ---------- 认领 ----------
-    // 两条路：{ pieceId, name? } 在售作品点「认领此件」，只登记认领人；{ no, code } 凭档案卡直接入藏
+    // 两条路：{ pieceId, name? } 在售作品点「认领此件」，只登记认领人，按人限数（CLAIM_MAX_PENDING）；{ no, code } 凭档案卡直接入藏
     case "claimPiece": {
       if (data.pieceId) {
         const name = String(data.name || "").trim().slice(0, 20);
@@ -580,6 +582,11 @@ function execute(name, data = {}) {
         if (p.claimer === LOCAL_USER) return fail("ALREADY_CLAIMED", "你已认领这件作品，等商家确认就好");
         if (p.claimer) return fail("ALREADY_CLAIMED", "这件作品已被认领，只能查看");
         if (p.soldAt || p.orderId) return fail("SOLD", "这件作品已售出");
+        // 这一件能认领，再看手里的待确认认领有没有到上限（常量为 0 时不查）
+        if (CLAIM_MAX_PENDING > 0) {
+          const pending = state.pieces.filter((x) => x.claimer === LOCAL_USER && !x.owner).length;
+          if (pending >= CLAIM_MAX_PENDING) return fail("LIMIT", `你同时最多认领 ${CLAIM_MAX_PENDING} 件，等商家确认后再认领别的`);
+        }
         p.claimer = LOCAL_USER;
         p.claimAt = now;
         // 署名存成认领人的昵称，不填不动
@@ -620,8 +627,10 @@ function execute(name, data = {}) {
           p.claimer = "";
           p.claimAt = "";
         } else if (p.owner) {
+          // 站内交易的订单号一起清，不然这件会一直卡在已售
           p.owner = "";
           p.claimedAt = "";
+          p.orderId = "";
         } else {
           return fail("STATE", "这件作品没有被认领，不用撤销");
         }

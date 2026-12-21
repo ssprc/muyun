@@ -217,6 +217,24 @@ const todayCode = () => {
     await failsWith(call("toggleFavorite", { pieceId: "nope" }), "NOT_FOUND");
   });
 
+  await test("收藏列表：下架的作品不摆在里面，重新上架又回来；收藏的作品没了也不报错", async () => {
+    // 上一个测试结束时只收藏着 0005。先收藏在售的 0007，再下架它
+    await call("toggleFavorite", { pieceId: "local-0007" });
+    assert.deepStrictEqual((await call("getFavorites")).pieces.map((p) => p.no), ["0007", "0005"]);
+    const { piece: off } = await call("updatePiece", { id: "local-0007", patch: { onSale: false } });
+    assert.strictEqual(off.status, "hidden");
+    assert.deepStrictEqual((await call("getFavorites")).pieces.map((p) => p.no), ["0005"], "下架的不摆在收藏列表里");
+    await call("updatePiece", { id: "local-0007", patch: { onSale: true } });
+    assert.deepStrictEqual((await call("getFavorites")).pieces.map((p) => p.no), ["0007", "0005"], "重新上架又回来");
+    // 收藏记录指向的作品没了：跳过，不报错
+    store[mock.KEY].favorites.push("local-gone");
+    assert.deepStrictEqual((await call("getFavorites")).pieces.map((p) => p.no), ["0007", "0005"]);
+    store[mock.KEY].favorites = store[mock.KEY].favorites.filter((id) => id !== "local-gone");
+    // 收尾：取消 0007 的收藏，后面的测试从「只收藏 0005」开始
+    await call("toggleFavorite", { pieceId: "local-0007" });
+    assert.deepStrictEqual((await call("getFavorites")).pieces.map((p) => p.no), ["0005"]);
+  });
+
   let orderId;
   let pieceId = "local-0007";
   await test("下单：建了未付款订单，带地址快照，作品不占", async () => {
@@ -378,7 +396,10 @@ const todayCode = () => {
     const { piece: claimedEdit } = await call("updatePiece", { id: "local-0001", patch: { onSale: true, priceFen: 100 } });
     assert.strictEqual(claimedEdit.onSale, false, "已入藏的作品不能改上架");
     // 撤销入藏（认错了人、买家退货）：这件没上架，回到隐藏；下架的可以再改价上架，变成在售
+    // 站内交易的作品订单号也锁着（0007 走完流程后就是这样）：撤销时连订单号一起清，不然卡在已售
+    store[mock.KEY].pieces.find((p) => p.no === "0003").orderId = "local-old-order";
     await call("claimAdmin", { action: "revoke", id: "local-0003" });
+    assert.strictEqual(piece("0003").orderId, "", "撤销入藏连订单号一起清");
     let { pieces } = await call("listPieces");
     assert.strictEqual(pieces.find((p) => p.no === "0003").status, "hidden");
     const { piece: relisted } = await call("updatePiece", { id: "local-0003", patch: { onSale: true, priceFen: 100 } });
