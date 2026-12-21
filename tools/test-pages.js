@@ -1508,6 +1508,68 @@ const restartApi = () => {
     assert.strictEqual(ok.data.via, "claim");
   });
 
+  await test("作品详情 · 认领被拦：标记已售 / 下架后确认认领，半屏收起、页面跟着变", async () => {
+    // 前面的用例把种子里在售的都用完了，新建一件在售的，三段共用（每段测完都还原）
+    const { piece: made } = await api.call("createPiece", {
+      name: "认领被拦", seriesId: "s-chaze", materialId: "m-dhs", highlight: "测试用",
+      images: ["/images/tea-scoop.jpg"], onSale: true, priceFen: 9900,
+    });
+    const target = state().pieces.find((x) => x._id === made._id);
+    assert.deepStrictEqual([mock.statusOf(target), target.onSale, target.priceFen], ["sale", true, 9900]);
+
+    // 页面开着的时候商家标记了已售：确认认领报 SOLD，半屏收起，页面变成「已售出」（没有价格和认领按钮）
+    const p = load("pages/detail/detail.js");
+    p.onLoad({ id: made._id });
+    p.onShow();
+    await until(() => p.data.piece);
+    assert.strictEqual(p.data.piece.status, "sale");
+    await api.call("claimAdmin", { action: "markSold", id: made._id });
+    p.openClaim();
+    assert.strictEqual(p.data.sheetVisible, true);
+    const before = calls.length;
+    await p.confirmClaim();
+    await until(() => !p.data.sheetVisible);
+    await until(() => p.data.piece && p.data.piece.status === "sold");
+    assert.deepStrictEqual([p.data.leaving, p.data.claiming, p.data.notFound], [false, false, false]);
+    assert.strictEqual(p.data.note, "这件作品已经售出。");
+    assert.strictEqual(lastCall("showToast").arg.title, "这件作品已售出");
+    assert.ok(!calls.slice(before).some((c) => c.name === "redirectTo"), "认领没成功，不跳认领成功页");
+    await api.call("claimAdmin", { action: "unmarkSold", id: made._id });
+
+    // 页面开着的时候作品被下架：确认认领报 NOT_FOUND，半屏收起，页面切成「没有找到」
+    const q = load("pages/detail/detail.js");
+    q.onLoad({ id: made._id });
+    q.onShow();
+    await until(() => q.data.piece);
+    assert.strictEqual(q.data.piece.status, "sale");
+    await api.call("updatePiece", { id: made._id, patch: { onSale: false } });
+    q.openClaim();
+    await q.confirmClaim();
+    await until(() => !q.data.sheetVisible);
+    assert.deepStrictEqual([q.data.leaving, q.data.claiming], [false, false]);
+    assert.deepStrictEqual([q.data.notFound, q.data.piece], [true, null]);
+    assert.strictEqual(lastCall("showToast").arg.title, "没有找到这件作品");
+    await api.call("updatePiece", { id: made._id, patch: { onSale: true } });
+
+    // 下架发生在另一台设备上：本机读取的缓存没被清，还是这件在售时的样子。认领被拦后缓存也要清掉，
+    // 不然再打开这件会先按旧缓存画成在售，请求失败又被 read 吞掉，页面一直停在售
+    const r = load("pages/detail/detail.js");
+    r.onLoad({ id: made._id });
+    r.onShow();
+    await until(() => r.data.piece);
+    await mock.callMock("updatePiece", { id: made._id, patch: { onSale: false } }); // 绕开 api.call，缓存留着
+    r.openClaim();
+    await r.confirmClaim();
+    await until(() => !r.data.sheetVisible);
+    assert.deepStrictEqual([r.data.notFound, r.data.piece], [true, null]);
+    const again = load("pages/detail/detail.js");
+    again.onLoad({ id: made._id });
+    again.onShow();
+    await until(() => again.data.notFound);
+    assert.strictEqual(again.data.piece, null, "没有先按旧缓存画成在售");
+    await api.call("updatePiece", { id: made._id, patch: { onSale: true } });
+  });
+
   await test("首页长按招牌可以重置演示数据", async () => {
     const p = load("pages/home/home.js");
     p.resetDemo();
