@@ -13,3 +13,6 @@
 
 /* 收藏后的心形 */
 .wx-iconbtn.is-fav { box-shadow: 0 0 0 0.5px var(--accent); background: var(--accent); color: var(--on-accent); }
+
+/* 认领确认半屏里的「再想想」：文字按钮居中 */
+.wx-sheet-quiet { display: flex; justify-content: center; margin-top: 4px; }

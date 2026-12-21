@@ -6,7 +6,7 @@
       <view wx:if="{{netError}}" class="wx-fail">
         <wicon name="alert" size="40" class="wx-fail-ic" />
         <view class="wx-h2">工作台没能打开</view>
-        <view class="wx-p">网络连接不上。你的作品和订单不受影响。</view>
+        <view class="wx-p">网络连接不上。你的作品不受影响。</view>
         <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="load">
           <wicon name="refresh" size="20" />重试
         </button>
@@ -30,9 +30,9 @@
           <view class="wx-stat-num">{{pieceCounts.sale}}</view>
           <view class="wx-caption">在售</view>
         </view>
-        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" aria-role="button" aria-label="待认领 {{pieceCounts.pendingClaim}} 件">
+        <view class="wx-stat" hover-class="wx-press" bindtap="goClaims" aria-role="button" aria-label="待确认认领 {{pieceCounts.pendingClaim}} 件">
           <view class="wx-stat-num">{{pieceCounts.pendingClaim}}</view>
-          <view class="wx-caption">待认领</view>
+          <view class="wx-caption">待确认认领</view>
         </view>
         <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" aria-role="button" aria-label="已入藏 {{pieceCounts.claimed}} 件">
           <view class="wx-stat-num">{{pieceCounts.claimed}}</view>

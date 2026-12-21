@@ -99,8 +99,11 @@ exports.main = async (event) => {
     owner: "",
     claimedAt: "",
     orderId: "",
+    claimer: "",
+    claimAt: "",
+    soldAt: "",
   };
 
   const { _id } = await db.collection("pieces").add({ data: piece });
-  return { ok: true, piece: { _id, ...piece, image: images[0], seriesName: series.name, status: onSale ? "sale" : "pendingClaim" } };
+  return { ok: true, piece: { _id, ...piece, image: images[0], seriesName: series.name, status: onSale ? "sale" : "hidden" } };
 };

@@ -43,7 +43,7 @@ createPage({
     this.setData({ busy: true });
     try {
       const { piece } = await call("claimPiece", { no, code });
-      wx.redirectTo({ url: `/pages/claimed/claimed?id=${piece._id}&via=claim` });
+      wx.redirectTo({ url: `/pages/claimed/claimed?id=${piece._id}&via=card` });
     } catch (e) {
       const code_ = (e && e.code) || "";
       const patch = { busy: false };

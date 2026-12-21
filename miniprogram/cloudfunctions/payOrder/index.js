@@ -6,7 +6,7 @@ const db = cloud.database();
 const SUB_MCH_ID = "";
 // 收支付结果的云函数名
 const CALLBACK = "payCallback";
-const statusOf = (p) => (p.owner ? "claimed" : p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "pendingClaim");
+const statusOf = (p) => (p.owner ? "claimed" : p.claimer ? "pendingClaim" : p.soldAt || p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "hidden");
 const fail = (code, msg) => ({ ok: false, code, msg });
 
 // 发起支付：向微信支付统一下单，把 wx.requestPayment 需要的参数返回给小程序端。

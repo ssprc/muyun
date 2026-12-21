@@ -2,8 +2,8 @@ const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-// 作品状态由数据推出来：claimed 已入藏 → sold 已售出待发货 → sale 在售 → pendingClaim 线下已售等待认领
-const statusOf = (p) => (p.owner ? "claimed" : p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "pendingClaim");
+// 作品状态由数据推出来：claimed 已入藏 → pendingClaim 已认领等商家确认 → sold 已售出 → sale 在售 → hidden 隐藏（下架）
+const statusOf = (p) => (p.owner ? "claimed" : p.claimer ? "pendingClaim" : p.soldAt || p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "hidden");
 
 // 首页：启用的轮播图 + 在售作品。所有人看到的一样。
 exports.main = async () => {
@@ -20,7 +20,7 @@ exports.main = async () => {
 
   const list = pieces.data
     .map((p) => {
-      const { claimCode, owner, orderId, ...pub } = p;
+      const { claimCode, owner, orderId, claimer, claimAt, ...pub } = p;
       return { ...pub, image: (p.images && p.images[0]) || "", seriesName: names[p.seriesId] || "", status: statusOf(p), mine: owner === OPENID };
     })
     .filter((p) => p.status === "sale");

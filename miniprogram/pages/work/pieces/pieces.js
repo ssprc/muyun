@@ -1,5 +1,7 @@
 // 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。商家模式的一个根页，底栏是 workbar 组件；
 // 目录管理（系列、商品、材质）的入口在「更多」，新建档案是底栏中间的加号。
+// 状态筛选可以带进来（工作台的「待确认认领」点过来就是 pendingClaim）。
+// 每行的操作：在售的可以「标记已售」；已售的可以「撤销已售」；认领中的显示认领人（头像 + 昵称）和认领时间，可以「确认入藏」「撤销认领」。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -8,15 +10,27 @@ const go = require("../../../utils/nav");
 const TABS = [
   { key: "all", label: "全部" },
   { key: "sale", label: "在售" },
-  { key: "pendingClaim", label: "待认领" },
+  { key: "pendingClaim", label: "认领中" },
+  { key: "sold", label: "已售" },
   { key: "claimed", label: "已入藏" },
 ];
-const STATE_TEXT = { sale: "在售", pendingClaim: "线下已售，待认领", claimed: "已入藏", sold: "已售出，待发货" };
-// 右边第二行：在售的写价格，其余写去向。已入藏的不写，状态那一行已经有了
-const SOLD_TEXT = { pendingClaim: "线下售出", sold: "已售出" };
+const STATE_TEXT = { sale: "在售", pendingClaim: "认领中，待确认", claimed: "已入藏", sold: "已售出", hidden: "已下架" };
+
+// 认领时间写成 12.21 14:32：列表右列窄，中文环境不带年份。format.dateTime 带年份，太长
+const mdTime = (ts) => {
+  if (!ts) return "";
+  const t = new Date(ts);
+  return `${fmt.pad(t.getMonth() + 1)}.${fmt.pad(t.getDate())} ${fmt.pad(t.getHours())}:${fmt.pad(t.getMinutes())}`;
+};
 
 createPage({
   data: { tabs: TABS, filter: "all", list: [], loaded: false },
+
+  onLoad(options) {
+    this.filter = TABS.some((t) => t.key === options.filter) ? options.filter : "all";
+    // 筛选马上进 data：从工作台「待确认认领」进来，页签第一帧就高亮「认领中」，不用等列表回来
+    this.setData({ filter: this.filter });
+  },
 
   onShow() {
     this.load();
@@ -25,20 +39,31 @@ createPage({
   async load() {
     try {
       const { pieces } = await call("listPieces");
-      this.all = pieces.map((p) =>
-        Object.assign({}, p, {
-          statusText: STATE_TEXT[p.status] || p.status,
-          priceText: p.status === "sale" ? `¥${fmt.yuan(p.priceFen)}` : SOLD_TEXT[p.status] || "",
-        })
-      );
-      this.applyFilter(this.data.filter);
+      this.all = pieces.map((p) => this.decorate(p));
+      this.applyFilter(this.filter || "all");
     } catch (e) {
       toast((e && e.message) || "作品加载失败");
     }
   },
 
+  // 右边一列：状态，加一行小字（在售写价格，已售写售出日期，认领中写认领人），认领中再单独一行认领时间，最后是操作
+  decorate(p) {
+    const claimerText = p.claimer ? p.claimerName || `未设昵称 · ${p.claimer.slice(-4)}` : "";
+    const actions = [];
+    if (p.status === "sale" || p.status === "hidden") actions.push({ key: "markSold", label: "标记已售" });
+    if (p.soldAt) actions.push({ key: "unmarkSold", label: "撤销已售" });
+    if (p.status === "pendingClaim") {
+      actions.push({ key: "confirm", label: "确认入藏" }, { key: "revoke", label: "撤销认领", danger: true });
+    }
+    const subText =
+      p.status === "sale" ? `¥${fmt.yuan(p.priceFen)}` : p.status === "pendingClaim" ? claimerText : p.status === "sold" && p.soldAt ? `售出 ${p.soldAt}` : p.status === "claimed" ? `入藏 ${p.claimedAt}` : "";
+    const claimAtText = p.status === "pendingClaim" ? mdTime(p.claimAt) : "";
+    return Object.assign({}, p, { statusText: STATE_TEXT[p.status] || p.status, claimerText, claimAtText, subText, actions });
+  },
+
   applyFilter(filter) {
     const all = this.all || [];
+    this.filter = filter;
     this.setData({
       filter,
       loaded: true,
@@ -53,5 +78,58 @@ createPage({
 
   edit(e) {
     go.workNew(e.currentTarget.dataset.id);
+  },
+
+  // 行内的操作按钮。标记/撤销已售直接做；确认入藏和撤销认领先问一句
+  run(e) {
+    const { id, act } = e.currentTarget.dataset;
+    const piece = (this.all || []).find((p) => p._id === id);
+    if (!piece) return;
+    if (act === "markSold" || act === "unmarkSold") {
+      this.act(piece, act, act === "markSold" ? "已标记已售" : "已撤销已售");
+      return;
+    }
+    const asks = {
+      confirm: {
+        title: "确认入藏",
+        content: `把 No. ${piece.no} 确认入藏给「${piece.claimerText}」？入藏后公开显示「已入藏」，不能再改。`,
+        ok: "确认入藏",
+        done: "已确认入藏",
+      },
+      revoke: {
+        title: "撤销认领",
+        content: `撤销 No. ${piece.no} 的认领？作品回到在售，认领人那边「认领中」会消失。`,
+        ok: "撤销认领",
+        done: "已撤销",
+        danger: true,
+      },
+    };
+    const ask = asks[act];
+    if (!ask) return;
+    wx.showModal({
+      title: ask.title,
+      content: ask.content,
+      confirmText: ask.ok,
+      confirmColor: ask.danger ? "#B3261E" : undefined,
+      success: async (res) => {
+        if (!res.confirm) return;
+        this.act(piece, act, ask.done);
+      },
+    });
+  },
+
+  // 在途守卫：连点两下「标记已售」，第二下会先成功再失败地各 toast 一次。列表刷回来之前都算忙
+  async act(piece, action, doneText) {
+    if (this.actBusy) return;
+    this.actBusy = true;
+    try {
+      await call("claimAdmin", { action, id: piece._id });
+      toast(doneText);
+      await this.load();
+    } catch (e) {
+      toast((e && e.message) || "操作没有成功");
+    } finally {
+      this.actBusy = false;
+    }
   },
 });

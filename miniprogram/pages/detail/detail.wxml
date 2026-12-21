@@ -46,7 +46,8 @@
           <view class="wx-h1">{{piece.name}}</view>
           <view class="wx-series-link" hover-class="wx-press" bindtap="goSeries" aria-role="button">{{piece.seriesName}}<wicon name="chevron" size="14" /></view>
           <view wx:if="{{piece.status === 'sale'}}" class="wx-state sale">在售，仅此一件</view>
-          <view wx:elif="{{piece.status === 'sold' || piece.status === 'pendingClaim'}}" class="wx-state">已售出</view>
+          <view wx:elif="{{piece.status === 'pendingClaim'}}" class="wx-state">已认领</view>
+          <view wx:elif="{{piece.status === 'sold'}}" class="wx-state">已售出</view>
           <view wx:else class="wx-state claimed"><wicon name="seal" size="14" />已入藏，{{piece.claimedAt}}</view>
           <view class="wx-lead">{{piece.highlight}}</view>
           <view wx:if="{{piece.status === 'sale'}}" class="wx-price wx-price-lg">¥{{priceText}}</view>
@@ -81,6 +82,7 @@
       </view>
     </view>
 
+    <!-- 底栏：在售 → 认领此件（站内交易开着时是购买此件）；我认领的 → 待商家确认；其余状态只有分享和收藏 -->
     <view class="wx-foot">
       <button class="wx-iconbtn" hover-class="wx-hover" open-type="share" aria-label="分享作品">
         <wicon name="share" size="20" />
@@ -89,6 +91,30 @@
         <wicon name="heart" size="20" />
       </button>
       <button wx:if="{{sellInApp && piece.status === 'sale'}}" class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="buy">购买此件</button>
+      <block wx:elif="{{piece.status === 'sale'}}">
+        <button class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="openClaim" aria-label="认领此件">认领此件</button>
+        <button class="wx-btn-text" hover-class="wx-press" open-type="contact" show-message-card send-message-title="物相 {{piece.seriesName}} No. {{piece.no}}" send-message-path="/pages/detail/detail?id={{id}}" send-message-img="{{piece.image}}" aria-label="咨询">咨询</button>
+      </block>
+      <block wx:elif="{{piece.myClaim}}">
+        <button class="wx-btn wx-btn-primary wx-btn-block is-disabled" disabled aria-label="你已认领，待商家确认">你已认领 · 待商家确认</button>
+        <button class="wx-btn-text" hover-class="wx-press" open-type="contact" show-message-card send-message-title="物相 {{piece.seriesName}} No. {{piece.no}}" send-message-path="/pages/detail/detail?id={{id}}" send-message-img="{{piece.image}}" aria-label="联系商家">联系商家</button>
+      </block>
+    </view>
+
+    <!-- 认领的确认半屏：盖住整屏，放在正文和底栏之外 -->
+    <view wx:if="{{sheetVisible}}" class="wx-sheet-layer {{leaving ? 'is-leaving' : ''}}" catchtouchmove="noop" aria-role="dialog" aria-modal="true" aria-label="确认认领">
+      <view class="wx-sheet-backdrop" bindtap="closeSheet"></view>
+      <view class="wx-sheet">
+        <view class="wx-grabber"></view>
+        <view class="wx-sheet-head"><view class="wx-h2">认领这件作品</view></view>
+        <view class="wx-p">认领后这件作品将为您保留，其他人无法再认领。商家会与您联系完成购买。认领不是付款。</view>
+        <view class="wx-field">
+          <view class="wx-flabel">署名（可不填）</view>
+          <input class="wx-input" placeholder="展馆里显示的名字，不填用微信昵称" maxlength="20" value="{{claimName}}" bindinput="onClaimName" />
+        </view>
+        <button class="wx-btn wx-btn-primary {{claiming ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{claiming}}" bindtap="confirmClaim">{{claiming ? '正在认领' : '确认认领'}}</button>
+        <button class="wx-btn-text wx-sheet-quiet" hover-class="wx-press" bindtap="closeSheet">再想想</button>
+      </view>
     </view>
   </block>
 

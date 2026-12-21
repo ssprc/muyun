@@ -54,7 +54,7 @@
         <view class="wx-menu-row" hover-class="wx-press" bindtap="goFavorites" aria-role="button">商品收藏<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
         <view wx:if="{{sellInApp}}" class="wx-menu-row" hover-class="wx-press" bindtap="goAddresses" aria-role="button">收货地址<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
         <button class="wx-menu-row" hover-class="wx-press" open-type="contact">联系客服<wicon name="chevron" size="20" class="wx-menu-ic" /></button>
-        <view class="wx-menu-row" hover-class="wx-press" bindtap="goClaim" aria-role="button">认领藏品<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
+        <view wx:if="{{showCodeClaim}}" class="wx-menu-row" hover-class="wx-press" bindtap="goClaim" aria-role="button">认领藏品<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
         <view class="wx-menu-row" hover-class="wx-press" bindtap="pickTheme" aria-role="button">
           界面风格<view class="wx-menu-right"><view class="wx-menu-value">{{theme === 'dark' ? '暗厅' : '浅色美术馆'}}</view><wicon name="chevron" size="20" class="wx-menu-ic" /></view>
         </view>

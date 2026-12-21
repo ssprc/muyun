@@ -23,7 +23,7 @@
             <view class="wx-dd">{{saved.statusText}}</view>
           </view>
         </view>
-        <view class="wx-help wx-caption">把编号、认领码和溯源码印在随货档案卡上。线下卖出的作品，买家凭编号和认领码认领入藏。</view>
+        <view class="wx-help wx-caption">把溯源码印在随货档案卡上。认领码暂不印刷，买家在小程序里认领。</view>
         <view class="wx-claimed-actions">
           <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goList">返回</button>
           <button wx:if="{{!id}}" class="wx-btn-text" hover-class="wx-press" bindtap="again">再录一件</button>
@@ -165,8 +165,18 @@
           </view>
           <view class="wx-help wx-caption">同一时间只有一件排在在售作品的最前面。</view>
 
+          <!-- 认领中：撤销认领之前先对一下人。规格表的样式，和保存后那张卡一致 -->
+          <view wx:if="{{claimInfo}}" class="wx-spec">
+            <view class="wx-dt">认领人</view>
+            <view class="wx-dd"><image wx:if="{{claimInfo.avatar}}" class="wx-claimer-avatar" src="{{claimInfo.avatar}}" mode="aspectFill" />{{claimInfo.name}}</view>
+            <block wx:if="{{claimInfo.timeText}}">
+              <view class="wx-dt">认领时间</view>
+              <view class="wx-dd wx-num">{{claimInfo.timeText}}</view>
+            </block>
+          </view>
+
           <view wx:if="{{canRevoke}}" class="wx-revoke">
-            <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="revoke">撤销认领</button>
+            <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="revoke">{{revokeAsk.title || '撤销认领'}}</button>
           </view>
         </view>
       </block>

@@ -4,7 +4,7 @@ const db = cloud.database();
 const _ = db.command;
 
 const PAY_LIMIT = 15 * 60 * 1000; // 未付款订单保留 15 分钟，超时关闭
-const statusOf = (p) => (p.owner ? "claimed" : p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "pendingClaim");
+const statusOf = (p) => (p.owner ? "claimed" : p.claimer ? "pendingClaim" : p.soldAt || p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "hidden");
 const fail = (code, msg) => ({ ok: false, code, msg });
 const pad = (n) => String(n).padStart(2, "0");
 // 订单里不暴露买家标识

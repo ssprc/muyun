@@ -25,7 +25,22 @@
           </view>
           <view class="wx-row-a">
             <view class="wx-caption">{{item.statusText}}</view>
-            <view class="wx-small wx-num">{{item.priceText}}</view>
+            <!-- 认领中的这一行是认领人：有头像就在名字左边放一个圆头像（可能是云存储 fileID，image 直接用） -->
+            <view wx:if="{{item.subText}}" class="wx-small wx-num {{item.claimerAvatar ? 'wx-claimer' : ''}}"><image wx:if="{{item.claimerAvatar}}" class="wx-claimer-avatar" src="{{item.claimerAvatar}}" mode="aspectFill" />{{item.subText}}</view>
+            <view wx:if="{{item.claimAtText}}" class="wx-caption wx-num">{{item.claimAtText}}</view>
+            <!-- 行内的操作按钮：点它不进编辑页 -->
+            <view wx:if="{{item.actions.length}}" class="wx-row-acts">
+              <button
+                wx:for="{{item.actions}}"
+                wx:for-item="act"
+                wx:key="key"
+                class="wx-btn-text {{act.danger ? 'wx-danger-text' : ''}}"
+                hover-class="wx-press"
+                catchtap="run"
+                data-id="{{item._id}}"
+                data-act="{{act.key}}"
+              >{{act.label}}</button>
+            </view>
           </view>
         </view>
       </block>
