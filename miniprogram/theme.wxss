@@ -20,6 +20,7 @@
   --on-image: var(--l-on-image);
   --press: var(--l-press);
   --veil: var(--l-veil);
+  --bar: var(--l-bar);
   --skeleton: var(--l-skeleton);
 }
 
@@ -42,5 +43,6 @@
   --on-image: var(--d-on-image);
   --press: var(--d-press);
   --veil: var(--d-veil);
+  --bar: var(--d-bar);
   --skeleton: var(--d-skeleton);
 }

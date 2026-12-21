@@ -17,8 +17,11 @@
   color: var(--on-vitrine);
   pointer-events: none;
   transition: opacity var(--t-base) linear;
+  will-change: opacity;
 }
 .wx-mast-float .wx-seal, .wx-mast-float .wx-wordmark, .wx-mast-float .wx-skel { pointer-events: auto; }
+/* 透明到 0 以后印章和字也不能点：看不见的东西不该响应长按 */
+.wx-mast-float.is-gone .wx-seal, .wx-mast-float.is-gone .wx-wordmark, .wx-mast-float.is-gone .wx-skel { pointer-events: none; }
 /* 首图是深色的展柜，招牌占位的那一条字块用浅色才看得见（印章本来就是红的） */
 .wx-mast-float .wx-skel-mark { background: rgba(241, 201, 184, .18); }
 

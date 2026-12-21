@@ -1,15 +1,18 @@
 /* 商家底栏。放在页面根节点的最后，和 .wx-foot 一样是页面里的 flex 底栏，不用 fixed：
    不盖内容、在弹层（z-index 20）之下、安全区靠 padding-bottom。高度和买家标签栏一致（8 + 56 + 安全区）。
-   它在页面的 .wx 里面，语义令牌直接继承，暗厅自动跟着走。 */
-.bar {
+   背景用实色的纸色：买家标签栏那种半透明的 veil 是给内容从下面滚过去用的，页内排版的底栏用它会和墙色融成一片。 */
+:host {
   position: relative;
   z-index: 5;
   flex: none;
+}
+.bar {
+  position: relative;
   display: flex;
   align-items: stretch;
   padding: 8px 0 0;
   box-shadow: inset 0 0.5px 0 var(--line);
-  background: var(--veil);
+  background: var(--paper);
   color: var(--muted);
   font-family: var(--font-body);
 }
@@ -26,24 +29,4 @@
 /* 字距拉开，字头补同样的缩进，字才是居中的（同买家标签栏） */
 .text { font-size: 12px; line-height: 1; letter-spacing: .08em; text-indent: .08em; }
 .item.is-on { color: var(--ink); font-weight: 500; }
-/* 凸起的加号：圆的上沿高出底栏顶边 8px，在任何商家根页一键新建档案 */
-.cell {
-  flex: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  min-height: 56px;
-}
-.fab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  margin-top: -16px;
-  border-radius: var(--r-round, 50%);
-  background: var(--ink);
-  color: var(--wall);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, .16);
-}
 .press { opacity: .82; }

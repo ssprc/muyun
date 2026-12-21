@@ -25,6 +25,8 @@ page {
   --l-on-image: rgba(20, 16, 12, .6);
   --l-press: rgba(30, 26, 22, .06);
   --l-veil: rgba(244, 241, 234, .94);
+  /* 标签栏的磨砂玻璃：墙色 78% 不透明，配合 backdrop-filter 的强虚化 */
+  --l-bar: rgba(244, 241, 234, .78);
   --l-skeleton: rgba(30, 26, 22, .08);
 
   --d-wall: #100D0A;
@@ -45,6 +47,7 @@ page {
   --d-on-image: rgba(20, 16, 12, .6);
   --d-press: rgba(232, 223, 208, .08);
   --d-veil: rgba(16, 13, 10, .94);
+  --d-bar: rgba(16, 13, 10, .78);
   --d-skeleton: rgba(232, 223, 208, .08);
 
   --font-display: "Songti SC", "STSong", "SimSun", "Noto Serif SC", serif;
