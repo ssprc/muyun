@@ -1,7 +1,7 @@
 // 作品详情（单件）：图片（第一张正面、第二张反面）、展签、档案（含溯源）、物语；收藏、分享、认领；同款的其他单件。
 // 首图压在状态栏下面，返回键浮在图上。站内交易关着时（utils/config.js 的 SELL_IN_APP）在售作品底栏的主按钮是「认领此件」：
 // 认领只是把作品留给这个人（付款在线下完成），商家确认后入藏。
-const { call } = require("../../utils/api");
+const { call, clearCache } = require("../../utils/api");
 const { createPage, toast } = require("../../utils/page");
 const { SELL_IN_APP } = require("../../utils/config");
 const fmt = require("../../utils/format");
@@ -148,10 +148,17 @@ createPage(
         wx.redirectTo({ url: `/pages/claimed/claimed?id=${this.id}&via=claim` });
       } catch (e) {
         this.setData({ claiming: false });
-        // 被别人抢先认领：关掉半屏，刷新成别人看到的样子
-        if (e && e.code === "ALREADY_CLAIMED") {
+        const code = e && e.code;
+        // 被别人抢先认领、商家刚标记了已售：关掉半屏，刷新成现在的样子（已售出就没有价格和认领按钮）
+        if (code === "ALREADY_CLAIMED" || code === "SOLD") {
           this.closeSheet();
           this.load();
+        } else if (code === "NOT_FOUND") {
+          // 作品下架了：关掉半屏，切成「没有找到」。load() 的 catch 对页面上已有作品的失败会保持原样，所以要显式清掉；
+          // 写入失败不走清缓存，读接口的那份还是在售的旧数据，也一并清掉，不然再打开这件会先按旧缓存画成在售
+          this.closeSheet();
+          clearCache();
+          this.setData({ piece: null, notFound: true });
         }
         toast((e && e.message) || "认领没有成功，请重试");
       }
