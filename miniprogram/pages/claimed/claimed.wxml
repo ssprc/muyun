@@ -2,12 +2,26 @@
   <nav />
   <view wx:if="{{piece}}" class="wx-clip">
     <view class="wx-body">
-      <view class="wx-claimed">
+      <!-- 认领成功：作品已为这个人保留，付款在线下完成，商家确认后才入藏 -->
+      <view wx:if="{{via === 'claim'}}" class="wx-claimed">
+        <view class="wx-img"><wimg src="{{piece.image}}" mode="aspectFill" /></view>
+        <view class="wx-stamp">物相</view>
+        <view class="wx-h1">No. {{piece.no}} 已为您保留</view>
+        <view class="wx-p">{{piece.name}}</view>
+        <view class="wx-caption">待商家确认。商家确认后，这件作品会入藏到你的展馆。</view>
+        <view class="wx-claimed-actions">
+          <button class="wx-btn wx-btn-primary" hover-class="wx-hover" open-type="contact" show-message-card send-message-title="物相 {{piece.seriesName}} No. {{piece.no}} · {{piece.name}}" send-message-path="/pages/detail/detail?id={{piece._id}}" send-message-img="{{piece.image}}">联系商家完成购买</button>
+          <button class="wx-btn-text" hover-class="wx-press" bindtap="goPavilion">去我的展馆看看</button>
+        </view>
+      </view>
+
+      <!-- 入藏成功：站内购买的（via=order）或凭档案卡认领的（via=card） -->
+      <view wx:else class="wx-claimed">
         <view class="wx-img"><wimg src="{{piece.image}}" mode="aspectFill" /></view>
         <view class="wx-stamp">物相</view>
         <view class="wx-h1">No. {{piece.no}} 已入藏</view>
         <view class="wx-p">{{piece.name}}</view>
-        <view class="wx-caption wx-num">{{piece.claimedAt}}，{{via === 'claim' ? '认领自档案卡' : '购自物相展厅'}}</view>
+        <view class="wx-caption wx-num">{{piece.claimedAt}}，{{via === 'card' ? '认领自档案卡' : '购自物相展厅'}}</view>
         <view class="wx-claimed-actions">
           <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goPavilion">去我的展馆</button>
           <button class="wx-btn-text" hover-class="wx-press" bindtap="openArchive">查看档案</button>

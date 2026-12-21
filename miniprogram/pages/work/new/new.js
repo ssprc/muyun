@@ -1,4 +1,4 @@
-// 商家 · 新建 / 编辑档案。保存后显示编号、认领码和溯源码，用来印随货档案卡。
+// 商家 · 新建 / 编辑档案。保存后显示编号、认领码和溯源码；随货档案卡上现在只印溯源码，买家在小程序里认领。
 // 每件拍正面、反面两张图：点格子可以拍照，也可以从相册选。
 // 「AI 写简介」把作品图交给云函数 writeIntro（它去问豆包），拿回亮点和物语的草稿填进表单。
 // 溯源码跟着商品、材质、生产日期自动算（云函数 catalog 的 trace）；商家手改过以后就不再自动变。
@@ -10,7 +10,7 @@ const go = require("../../../utils/nav");
 const emptyForm = () => ({
   name: "", material: "", craft: "", size: "", weight: "", highlight: "", story: "", price: "",
 });
-const STATE_TEXT = { sale: "在售", pendingClaim: "仅展览，等待认领", claimed: "已入藏", sold: "已售出，待发货" };
+const STATE_TEXT = { sale: "在售", pendingClaim: "认领中，待确认", claimed: "已入藏", sold: "已售出", hidden: "已下架" };
 // 原价是分，表单里填元
 const fenToYuanText = (fen) => (fen ? fmt.yuan(fen) : "");
 // 存档里的日期写成 2026.12.16，日期选择器要 2026-12-16
@@ -133,7 +133,12 @@ createPage({
           traceAuto: !piece.traceCode,
           onSale: !!piece.onSale,
           featured: !!piece.featured,
-          canRevoke: piece.status === "claimed",
+          // 认领中的可以撤销认领，已入藏的可以撤销入藏（买家退货、认错了人）
+          canRevoke: piece.status === "claimed" || piece.status === "pendingClaim",
+          revokeAsk:
+            piece.status === "pendingClaim"
+              ? { title: "撤销认领", content: `撤销 No. ${piece.no} 的认领吗？作品回到在售，认领人那边「认领中」会消失。`, ok: "撤销认领" }
+              : { title: "撤销入藏", content: `把 No. ${piece.no} 移出主人的展馆吗？用于买家退货或认错了人。`, ok: "撤销入藏" },
         });
       }
       this.setData(next, () => {
@@ -406,16 +411,18 @@ createPage({
     go.workMaterials();
   },
 
-  // 认领错了或撤销出售：作品回到等待认领
+  // 认领中了或入藏错了：撤销认领回到在售，撤销入藏移出主人的展馆
   revoke() {
+    const ask = this.data.revokeAsk || { title: "撤销认领", content: "", ok: "撤销认领" };
     wx.showModal({
-      title: "撤销认领",
-      content: `确定撤销 No. ${this.data.saved ? this.data.saved.no : ""} 的认领吗？这份档案会回到等待认领。`,
+      title: ask.title,
+      content: ask.content,
+      confirmText: ask.ok,
       confirmColor: "#B3261E",
       success: async (res) => {
         if (!res.confirm) return;
         try {
-          await call("revokeClaim", { id: this.id });
+          await call("claimAdmin", { action: "revoke", id: this.id });
           toast("已撤销");
           this.ready = false;
           this.load();

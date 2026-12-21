@@ -4,7 +4,7 @@ const db = cloud.database();
 
 const ADMIN_OPENIDS = ["o3I5dxvDAU1DpZzjRG5coczWWQOA"];
 const TEXT_FIELDS = ["name", "seriesId", "material", "size", "weight", "craft", "highlight", "story"];
-const statusOf = (p) => (p.owner ? "claimed" : p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "pendingClaim");
+const statusOf = (p) => (p.owner ? "claimed" : p.claimer ? "pendingClaim" : p.soldAt || p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "hidden");
 const fail = (code, msg) => ({ ok: false, code, msg });
 const text = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 // 生产日期的写法和入档日期一样：2026.12.15
@@ -17,7 +17,7 @@ const seqOf = (code) => {
   return m ? Number(m[1]) : 0;
 };
 
-// 编辑档案：仅主理人可调。已售出或已入藏的作品不能改上架和价格。
+// 编辑档案：仅主理人可调。已售出、已认领或已入藏的作品不能改上架和价格。
 // 材质从材质库里选（materialId），名称同步写到 material 上；生产日期（madeOn）和溯源码（traceCode）也在这里改。
 exports.main = async (event) => {
   const { OPENID } = cloud.getWXContext();
@@ -66,7 +66,7 @@ exports.main = async (event) => {
     await db.collection("pieces").where({ featured: true, _id: db.command.neq(p._id) }).update({ data: { featured: false } });
   }
   if (d.featured !== undefined) patch.featured = !!d.featured;
-  const free = statusOf(p) === "sale" || statusOf(p) === "pendingClaim";
+  const free = statusOf(p) === "sale" || statusOf(p) === "hidden";
   if (free && d.onSale !== undefined) patch.onSale = !!d.onSale;
   if (free && d.priceFen !== undefined) patch.priceFen = Math.round(Number(d.priceFen) || 0);
   const next = Object.assign({}, p, patch);

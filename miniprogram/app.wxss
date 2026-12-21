@@ -282,6 +282,21 @@ view, button { transition: opacity var(--t-fast) var(--ease); }
 }
 .wx-card-l .wx-price { display: block; margin-top: 4px; font-family: var(--font-body); font-size: 14px; color: var(--ink-2); }
 .wx-card-l .wx-caption { display: block; margin-top: 4px; }
+/* 卡片图片左上角的状态角标：已认领 / 已售 / 已入藏 / 已下架。在售不带角标 */
+.wx-card-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 3px 10px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.12);
+}
 .wx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 16px; padding: 0 20px; }
 /* 卡片组件的宿主节点：撑满网格格子 */
 .wx-card-host { display: block; min-width: 0; }

@@ -56,7 +56,7 @@ module.exports = {
       images: ["/images/leaf-classic.jpg", "/images/grain-macro.jpg"],
       featured: false, onSale: false, priceFen: 0, archivedAt: "2026.09.28",
       madeOn: "2026.09.28", traceCode: "BJ-WAH-260928-01", seqOfDay: 1,
-      claimCode: "1101", owner: "local-user", claimedAt: "2026.09.30", orderId: "",
+      claimCode: "1101", owner: "local-user", claimedAt: "2026.09.30", orderId: "", claimer: "", claimAt: "", soldAt: "",
     },
     {
       _id: "local-0003", no: "0003", seriesId: "s-zhenzhi", name: "镇纸 · 听山",
@@ -66,7 +66,7 @@ module.exports = {
       images: ["/images/paperweight.jpg", "/images/grain-macro.jpg"],
       featured: false, onSale: false, priceFen: 0, archivedAt: "2026.10.05",
       madeOn: "2026.10.05", traceCode: "ZZ-JZH-261005-01", seqOfDay: 1,
-      claimCode: "3303", owner: "", claimedAt: "", orderId: "",
+      claimCode: "3303", owner: "", claimedAt: "", orderId: "", claimer: "", claimAt: "", soldAt: "",
     },
     {
       _id: "local-0005", no: "0005", seriesId: "s-chaze", name: "茶则 · 一叶",
@@ -76,7 +76,7 @@ module.exports = {
       images: ["/images/tea-scoop.jpg", "/images/grain-macro.jpg"],
       featured: false, onSale: true, priceFen: 12800, archivedAt: "2026.10.16",
       madeOn: "2026.10.16", traceCode: "CZ-WAH-261016-01", seqOfDay: 1,
-      claimCode: "5505", owner: "", claimedAt: "", orderId: "",
+      claimCode: "5505", owner: "", claimedAt: "", orderId: "", claimer: "", claimAt: "", soldAt: "",
     },
     {
       _id: "local-0006", no: "0006", seriesId: "s-xiangcha", name: "香插 · 圆",
@@ -86,7 +86,7 @@ module.exports = {
       images: ["/images/incense.jpg", "/images/grain-macro.jpg"],
       featured: false, onSale: false, priceFen: 0, archivedAt: "2026.10.18",
       madeOn: "2026.10.18", traceCode: "XC-DHS-261018-01", seqOfDay: 1,
-      claimCode: "6606", owner: "local-user", claimedAt: "2026.10.20", orderId: "",
+      claimCode: "6606", owner: "local-user", claimedAt: "2026.10.20", orderId: "", claimer: "", claimAt: "", soldAt: "",
     },
     {
       _id: "local-0007", no: "0007", seriesId: "s-guibeizhu", name: "龟背竹杯垫 · 双色",
@@ -96,7 +96,7 @@ module.exports = {
       images: ["/images/leaf-duo.jpg", "/images/grain-macro.jpg", "/images/leaf-duo-daylight.jpg"],
       featured: true, onSale: true, priceFen: 16800, archivedAt: "2026.10.12",
       madeOn: "2026.10.12", traceCode: "BJ-DHS-261012-01", seqOfDay: 1,
-      claimCode: "7707", owner: "", claimedAt: "", orderId: "",
+      claimCode: "7707", owner: "", claimedAt: "", orderId: "", claimer: "", claimAt: "", soldAt: "",
     },
     {
       _id: "local-0008", no: "0008", seriesId: "s-guibeizhu", name: "龟背竹杯垫 · 流金",
@@ -106,7 +106,7 @@ module.exports = {
       images: ["/images/leaf-amber.jpg", "/images/grain-macro.jpg"],
       featured: false, onSale: true, priceFen: 14800, archivedAt: "2026.11.20",
       madeOn: "2026.11.20", traceCode: "BJ-DHS-261120-01", seqOfDay: 1,
-      claimCode: "8808", owner: "", claimedAt: "", orderId: "",
+      claimCode: "8808", owner: "", claimedAt: "", orderId: "", claimer: "", claimAt: "", soldAt: "",
     },
   ],
 

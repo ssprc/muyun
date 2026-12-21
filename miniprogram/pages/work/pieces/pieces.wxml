@@ -25,7 +25,20 @@
           </view>
           <view class="wx-row-a">
             <view class="wx-caption">{{item.statusText}}</view>
-            <view class="wx-small wx-num">{{item.priceText}}</view>
+            <view wx:if="{{item.subText}}" class="wx-small wx-num">{{item.subText}}</view>
+            <!-- 行内的操作按钮：点它不进编辑页 -->
+            <view wx:if="{{item.actions.length}}" class="wx-row-acts">
+              <button
+                wx:for="{{item.actions}}"
+                wx:for-item="act"
+                wx:key="key"
+                class="wx-btn-text {{act.danger ? 'wx-danger-text' : ''}}"
+                hover-class="wx-press"
+                catchtap="run"
+                data-id="{{item._id}}"
+                data-act="{{act.key}}"
+              >{{act.label}}</button>
+            </view>
           </view>
         </view>
       </block>

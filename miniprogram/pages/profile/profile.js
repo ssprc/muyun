@@ -2,7 +2,7 @@
 // 商家模式的入口只对主理人显示；adminCheck 的结果记在本地（utils/admin.js），下次进来不用等云函数。
 const { call } = require("../../utils/api");
 const { createPage } = require("../../utils/page");
-const { SELL_IN_APP } = require("../../utils/config");
+const { SELL_IN_APP, SHOW_CODE_CLAIM } = require("../../utils/config");
 const admin = require("../../utils/admin");
 const go = require("../../utils/nav");
 const { setTheme } = require("../../utils/theme");
@@ -16,7 +16,7 @@ const ORDER_STATES = [
 const maskPhone = (p) => (/^\d{11}$/.test(p || "") ? `${p.slice(0, 3)}****${p.slice(7)}` : p || "");
 
 createPage({
-  data: { loading: true, user: { nickName: "", avatarUrl: "", phone: "" }, phoneText: "", owned: 0, ownedReady: false, orderStates: ORDER_STATES, isAdmin: admin.getAdmin() },
+  data: { loading: true, user: { nickName: "", avatarUrl: "", phone: "" }, phoneText: "", owned: 0, ownedReady: false, orderStates: ORDER_STATES, isAdmin: admin.getAdmin(), showCodeClaim: SHOW_CODE_CLAIM },
 
   onShow() {
     this.load();

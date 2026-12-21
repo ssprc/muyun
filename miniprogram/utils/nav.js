@@ -40,7 +40,8 @@ module.exports = {
   workHome: () => to(WORK_ROOTS.home),
   // state：toShip / shipped / done / refund，不带就是待发货
   workOrders: (state) => replace(`${WORK_ROOTS.orders}${state ? `?state=${state}` : ""}`),
-  workPieces: () => replace(WORK_ROOTS.pieces),
+  // filter：sale / pendingClaim / sold / claimed，不带就是全部
+  workPieces: (filter) => replace(`${WORK_ROOTS.pieces}${filter ? `?filter=${filter}` : ""}`),
   workMore: () => replace(WORK_ROOTS.more),
   // 商家订单详情是订单列表底下的子页，用 navigateTo；买家的 order(id, query) 指向 pages/order/order
   workOrder: (id) => to(`/pages/work/order/order?id=${id}`),

@@ -1,5 +1,6 @@
-// 作品详情（单件）：图片（第一张正面、第二张反面）、展签、档案（含溯源）、物语；收藏、分享、购买；同款的其他单件。
-// 首图压在状态栏下面，返回键浮在图上。站内交易关着时（utils/config.js 的 SELL_IN_APP）没有购买按钮。
+// 作品详情（单件）：图片（第一张正面、第二张反面）、展签、档案（含溯源）、物语；收藏、分享、认领；同款的其他单件。
+// 首图压在状态栏下面，返回键浮在图上。站内交易关着时（utils/config.js 的 SELL_IN_APP）在售作品底栏的主按钮是「认领此件」：
+// 认领只是把作品留给这个人（付款在线下完成），商家确认后入藏。
 const { call } = require("../../utils/api");
 const { createPage, toast } = require("../../utils/page");
 const { SELL_IN_APP } = require("../../utils/config");
@@ -8,9 +9,10 @@ const go = require("../../utils/nav");
 const { decorate } = require("../../utils/piece");
 
 const NOTE = {
-  sale: SELL_IN_APP ? "确认收货后，这件作品会收入你的展馆，档案随之生成。" : "这件作品卖出后，新主人凭随货的档案卡认领入藏。",
-  sold: "这件作品已售出，正在去新主人家的路上。",
-  pendingClaim: "这件作品在线下售出，等它的主人凭档案卡认领。",
+  sale: SELL_IN_APP ? "确认收货后，这件作品会收入你的展馆，档案随之生成。" : "每件只有一个。认领后为您保留，商家会与您联系完成购买。",
+  myClaim: "这件作品已为您保留。商家确认后，它会入藏到你的展馆。",
+  pendingClaim: "这件作品已被认领。",
+  sold: "这件作品已经售出。",
   mine: "这件作品在你的展馆里。",
   other: "这件作品已入藏。完整的档案只在主人的展馆里展示。",
 };
@@ -20,6 +22,7 @@ const sideOf = (i) => (i === 0 ? "正面" : i === 1 ? "反面" : `第 ${i + 1} �
 createPage(
   {
     data: {
+      id: "",
       piece: null,
       notFound: false,
       view: 0,
@@ -30,10 +33,16 @@ createPage(
       specs: [],
       priceText: "",
       note: "",
+      // 认领的确认半屏
+      sheetVisible: false,
+      leaving: false,
+      claiming: false,
+      claimName: "",
     },
 
     onLoad(options) {
       this.id = options.id;
+      this.setData({ id: options.id });
     },
 
   onShow() {
@@ -73,7 +82,7 @@ createPage(
       sameSeries: decorate(sameSeries),
       priceText: fmt.yuan(piece.priceFen),
       specs,
-      note: piece.status === "claimed" ? (piece.mine ? NOTE.mine : NOTE.other) : NOTE[piece.status] || "",
+      note: piece.myClaim ? NOTE.myClaim : piece.status === "claimed" ? (piece.mine ? NOTE.mine : NOTE.other) : NOTE[piece.status] || "",
     });
   },
 
@@ -112,6 +121,40 @@ createPage(
 
     buy() {
       go.checkout(this.id);
+    },
+
+    // ---------- 认领 ----------
+    openClaim() {
+      this.setData({ sheetVisible: true, leaving: false, claiming: false, claimName: "" });
+    },
+
+    closeSheet() {
+      if (this.data.leaving) return;
+      this.setData({ leaving: true });
+      setTimeout(() => this.setData({ sheetVisible: false, leaving: false }), 240);
+    },
+
+    noop() {},
+
+    onClaimName(e) {
+      this.setData({ claimName: e.detail.value });
+    },
+
+    async confirmClaim() {
+      if (this.data.claiming) return;
+      this.setData({ claiming: true });
+      try {
+        await call("claimPiece", { pieceId: this.id, name: this.data.claimName.trim() });
+        wx.redirectTo({ url: `/pages/claimed/claimed?id=${this.id}&via=claim` });
+      } catch (e) {
+        this.setData({ claiming: false });
+        // 被别人抢先认领：关掉半屏，刷新成别人看到的样子
+        if (e && e.code === "ALREADY_CLAIMED") {
+          this.closeSheet();
+          this.load();
+        }
+        toast((e && e.message) || "认领没有成功，请重试");
+      }
     },
 
     goHome() {

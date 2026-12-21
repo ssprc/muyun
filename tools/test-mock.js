@@ -375,11 +375,16 @@ const todayCode = () => {
     await failsWith(call("updatePiece", { id: created._id, patch: { images: [] } }), "INVALID");
     const { piece: updated } = await call("updatePiece", { id: created._id, patch: { priceFen: 9900, images: ["/images/incense.jpg"] } });
     assert.deepStrictEqual([updated.priceFen, updated.images.length], [9900, 1]);
-    const { piece: claimedEdit } = await call("updatePiece", { id: "local-0003", patch: { onSale: true, priceFen: 100 } });
+    const { piece: claimedEdit } = await call("updatePiece", { id: "local-0001", patch: { onSale: true, priceFen: 100 } });
     assert.strictEqual(claimedEdit.onSale, false, "已入藏的作品不能改上架");
-    await call("revokeClaim", { id: "local-0003" });
-    const { pieces } = await call("listPieces");
-    assert.strictEqual(pieces.find((p) => p.no === "0003").status, "pendingClaim");
+    // 撤销入藏（认错了人、买家退货）：这件没上架，回到隐藏；下架的可以再改价上架，变成在售
+    await call("claimAdmin", { action: "revoke", id: "local-0003" });
+    let { pieces } = await call("listPieces");
+    assert.strictEqual(pieces.find((p) => p.no === "0003").status, "hidden");
+    const { piece: relisted } = await call("updatePiece", { id: "local-0003", patch: { onSale: true, priceFen: 100 } });
+    assert.deepStrictEqual([relisted.onSale, relisted.status], [true, "sale"]);
+    await failsWith(call("claimAdmin", { action: "revoke", id: "local-0003" }), "STATE");
+    ({ pieces } = await call("listPieces"));
     assert.ok("claimCode" in pieces[0], "商家接口带认领码");
     assert.ok(pieces.every((p) => p.seriesName), "商家接口带系列名");
   });
@@ -426,7 +431,7 @@ const todayCode = () => {
     const base = { seriesId: "s-chaze", name: "茶则 · 素", highlight: "素面", images: ["/images/tea-scoop.jpg", "/images/grain-macro.jpg"] };
     const { piece: one } = await call("createPiece", { ...base, materialId: "m-wah", madeOn: day });
     assert.deepStrictEqual([one.traceCode, one.seqOfDay, one.material, one.materialId], ["CZ-WAH-310203-01", 1, "微凹黄檀", "m-wah"]);
-    const { piece: two } = await call("createPiece", { ...base, seriesId: "s-guibeizhu", materialId: "m-dhs", madeOn: day });
+    const { piece: two } = await call("createPiece", { ...base, seriesId: "s-guibeizhu", materialId: "m-dhs", madeOn: day, onSale: true, priceFen: 6800 });
     assert.strictEqual(two.traceCode, "BJ-DHS-310203-02", "同一天再来一件，序号接着数，不分品类");
     assert.strictEqual((await call("getPiece", { id: two._id })).piece.traceCode, "BJ-DHS-310203-02", "买家看得到溯源码");
     await failsWith(call("createPiece", { ...base, materialId: "m-wah", traceCode: "BJ-DHS-310203-02" }), "INVALID");
@@ -442,6 +447,49 @@ const todayCode = () => {
     await call("updatePiece", { id: two._id, patch: { traceCode: "BJ-JZH-261217-01" } });
     const { piece: cleared } = await call("updatePiece", { id: two._id, patch: { traceCode: "" } });
     assert.deepStrictEqual([cleared.traceCode, cleared.seqOfDay], ["", 0], "溯源码可以清空");
+  });
+
+  await test("认领此件：在售的才能认领；认领中进展馆、不能改价；商家确认入藏、撤销认领、标记/撤销已售", async () => {
+    // 已入藏的不能再认领；不存在的按没找到
+    await failsWith(call("claimPiece", { pieceId: "local-0007" }), "ALREADY_CLAIMED");
+    await failsWith(call("claimPiece", { pieceId: "nope" }), "NOT_FOUND");
+    // 标记已售后不能认领；撤销已售回到在售
+    await call("claimAdmin", { action: "markSold", id: "local-0005" });
+    assert.deepStrictEqual((await call("getSeriesDetail", { id: "s-chaze" })).pieces.map((p) => [p.no, p.status]), [["0009", "sale"], ["0005", "sold"]]);
+    await failsWith(call("claimPiece", { pieceId: "local-0005" }), "SOLD");
+    await failsWith(call("claimAdmin", { action: "markSold", id: "local-0005" }), "STATE");
+    await call("claimAdmin", { action: "unmarkSold", id: "local-0005" });
+    await failsWith(call("claimAdmin", { action: "unmarkSold", id: "local-0005" }), "STATE");
+    // 认领：署名存成昵称；进展馆的「认领中」，从首页下来；重复认领被拒
+    const { piece: claimed } = await call("claimPiece", { pieceId: "local-0005", name: "晚舟" });
+    assert.deepStrictEqual([claimed.status, claimed.myClaim, claimed.claimer], ["pendingClaim", true, "local-user"]);
+    await failsWith(call("claimPiece", { pieceId: "local-0005" }), "ALREADY_CLAIMED");
+    const gallery = await call("getGallery");
+    assert.deepStrictEqual(gallery.claiming.map((p) => p.no), ["0005"]);
+    assert.ok(!gallery.pieces.some((p) => p.no === "0005"), "确认之前不算正式藏品");
+    assert.ok(!(await call("getHome")).pieces.some((p) => p.no === "0005"), "首页在售里没有它");
+    // 认领中的不能改价下架；商家列表带认领人昵称
+    const { piece: locked } = await call("updatePiece", { id: "local-0005", patch: { onSale: false, priceFen: 1 } });
+    assert.deepStrictEqual([locked.onSale, locked.priceFen], [true, 12800]);
+    const row = (await call("listPieces")).pieces.find((p) => p.no === "0005");
+    assert.deepStrictEqual([row.status, row.claimerName], ["pendingClaim", "晚舟"]);
+    // 没人认领的不能确认；确认入藏后主人是认领人，认领中清空
+    await failsWith(call("claimAdmin", { action: "confirm", id: "local-0003" }), "STATE");
+    await call("claimAdmin", { action: "confirm", id: "local-0005" });
+    assert.deepStrictEqual([piece("0005").owner, piece("0005").claimer], ["local-user", ""]);
+    await failsWith(call("claimAdmin", { action: "confirm", id: "local-0005" }), "STATE");
+    const after = await call("getGallery");
+    assert.deepStrictEqual(after.claiming, []);
+    assert.ok(after.pieces.some((p) => p.no === "0005"));
+    // 撤销认领：回到在售。先认领再撤销
+    await call("claimPiece", { pieceId: "local-0003" });
+    await call("claimAdmin", { action: "revoke", id: "local-0003" });
+    assert.strictEqual((await call("listPieces")).pieces.find((p) => p.no === "0003").status, "sale");
+    // 撤销入藏：移出展馆，这件上着架，回到在售
+    await call("claimAdmin", { action: "revoke", id: "local-0005" });
+    assert.strictEqual(piece("0005").owner, "");
+    assert.strictEqual((await call("listPieces")).pieces.find((p) => p.no === "0005").status, "sale");
+    await failsWith(call("claimAdmin", { action: "nope", id: "local-0005" }), "UNKNOWN");
   });
 
   await test("未知接口会报错", async () => {

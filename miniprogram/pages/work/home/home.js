@@ -1,5 +1,6 @@
 // 商家 · 工作台：进商家模式的落地页。只放「要你处理的事」和入口，不放订单列表——
-// 待发货、待退款点进去是订单页的对应页签；作品的几个数字点进去是作品页。数字都从现有的 listPieces / listOrders 算，不加云函数。
+// 待发货、待退款点进去是订单页的对应页签；作品的几个数字点进去是作品页（「待确认认领」落在认领中筛选上）。
+// 数字都从现有的 listPieces / listOrders 算，不加云函数。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const { SELL_IN_APP } = require("../../../utils/config");
@@ -100,6 +101,11 @@ createPage({
 
   goPieces() {
     go.workPieces();
+  },
+
+  // 「待确认认领」：进作品页的认领中筛选
+  goClaims() {
+    go.workPieces("pendingClaim");
   },
 
   goNew() {

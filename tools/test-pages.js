@@ -766,7 +766,7 @@ const restartApi = () => {
     const before = calls.length;
     p.submit();
     await until(() => calls.slice(before).some((c) => c.name === "redirectTo"), 4000);
-    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/claimed/claimed?id=local-0003&via=claim");
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/claimed/claimed?id=local-0003&via=card");
     assert.strictEqual(pieceOf("0003").owner, "local-user");
     const again = load("pages/claim/claim.js");
     again.onField(ev({ key: "no" }, { value: "0003" }));
@@ -780,13 +780,18 @@ const restartApi = () => {
     p.onShow();
     await until(() => p.data.list.length === 6);
     const counts = Object.fromEntries(p.data.tabs.map((t) => [t.key, t.count]));
-    assert.deepStrictEqual(counts, { all: 6, sale: 1, pendingClaim: 0, claimed: 4 });
+    assert.deepStrictEqual(counts, { all: 6, sale: 1, pendingClaim: 0, sold: 1, claimed: 4 });
     const row = p.data.list.find((x) => x.no === "0008");
     assert.strictEqual(row.seriesName, "龟背竹杯垫");
     assert.strictEqual(row.statusText, "在售");
-    assert.strictEqual(row.priceText, "¥148");
+    assert.strictEqual(row.subText, "¥148");
+    assert.deepStrictEqual(row.actions.map((a) => a.key), ["markSold"], "在售的可以标记已售");
     assert.strictEqual(row.traceCode, "BJ-DHS-261120-01");
-    assert.strictEqual(p.data.list.find((x) => x.no === "0007").priceText, "", "已入藏的不写「线下售出」");
+    const claimedRow = p.data.list.find((x) => x.no === "0007");
+    assert.deepStrictEqual([claimedRow.statusText, claimedRow.subText.slice(0, 2), claimedRow.actions], ["已入藏", "入藏", []], "已入藏的写入藏日期，没有行内操作");
+    // 筛选：只看在售的
+    p.setFilter(ev({ key: "sale" }));
+    assert.deepStrictEqual(p.data.list.map((x) => x.no), ["0008"]);
     p.edit(ev({ id: "local-0001" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
   });
@@ -1462,6 +1467,45 @@ const restartApi = () => {
     mine.onShow();
     await until(() => mine.data.order);
     assert.deepStrictEqual(mine.data.head, { title: "订单已取消", text: "你取消了这笔订单，作品已回到展厅。" });
+  });
+
+  await test("作品详情 · 认领此件：确认半屏、署名存成昵称、认领后进展馆「认领中」；再打开是「你已认领」", async () => {
+    const target = state().pieces.find((x) => x.status === undefined && !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0) || state().pieces.find((x) => !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0);
+    const p = load("pages/detail/detail.js");
+    p.onLoad({ id: target._id });
+    p.onShow();
+    await until(() => p.data.piece);
+    assert.strictEqual(p.data.piece.status, "sale");
+    assert.strictEqual(p.data.note, "每件只有一个。认领后为您保留，商家会与您联系完成购买。");
+    p.openClaim();
+    assert.deepStrictEqual([p.data.sheetVisible, p.data.leaving, p.data.claimName], [true, false, ""]);
+    p.onClaimName(ev({}, { value: "阿相" }));
+    assert.strictEqual(p.data.claimName, "阿相");
+    const before = calls.length;
+    await p.confirmClaim();
+    await until(() => calls.slice(before).some((c) => c.name === "redirectTo"), 4000);
+    assert.strictEqual(lastCall("redirectTo").arg.url, `/pages/claimed/claimed?id=${target._id}&via=claim`);
+    assert.deepStrictEqual([pieceOf(target.no).claimer, pieceOf(target.no).claimAt > 0], ["local-user", true]);
+    assert.strictEqual(state().user.nickName, "阿相", "署名存成昵称");
+    // 再打开这件：已认领、我是认领人，底栏是「你已认领 · 待商家确认」
+    const again = load("pages/detail/detail.js");
+    again.onLoad({ id: target._id });
+    again.onShow();
+    await until(() => again.data.piece);
+    assert.deepStrictEqual([again.data.piece.status, again.data.piece.myClaim], ["pendingClaim", true]);
+    assert.strictEqual(again.data.note, "这件作品已为您保留。商家确认后，它会入藏到你的展馆。");
+    // 展馆顶部有「认领中」，卡片角标是「已认领」；确认之前不算正式藏品
+    const g = load("pages/pavilion/pavilion.js");
+    g.onShow();
+    await until(() => g.data.claiming.length === 1);
+    assert.deepStrictEqual([g.data.claiming[0].no, g.data.claiming[0].tail], [target.no, "已认领"]);
+    assert.ok(!g.data.pieces.some((x) => x.no === target.no));
+    // 认领成功页：via=claim 是「已为您保留」
+    const ok = load("pages/claimed/claimed.js");
+    ok.onLoad({ id: target._id, via: "claim" });
+    ok.onShow();
+    await until(() => ok.data.piece);
+    assert.strictEqual(ok.data.via, "claim");
   });
 
   await test("首页长按招牌可以重置演示数据", async () => {

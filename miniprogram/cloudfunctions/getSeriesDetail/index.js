@@ -2,7 +2,7 @@ const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-const statusOf = (p) => (p.owner ? "claimed" : p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "pendingClaim");
+const statusOf = (p) => (p.owner ? "claimed" : p.claimer ? "pendingClaim" : p.soldAt || p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "hidden");
 const fail = (code, msg) => ({ ok: false, code, msg });
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0);
 const yuan = (fen) => {
@@ -32,9 +32,11 @@ exports.main = async (event) => {
   const family = families.find((f) => f._id === s.familyId);
 
   const order = { sale: 0, pendingClaim: 1, sold: 2, claimed: 3 };
+  // 下架的作品不摆出来：在售的排前面，其余按编号
   const pieces = data
+    .filter((p) => statusOf(p) !== "hidden")
     .map((p) => {
-      const { claimCode, owner, orderId, ...pub } = p;
+      const { claimCode, owner, orderId, claimer, claimAt, ...pub } = p;
       return { ...pub, image: (p.images && p.images[0]) || "", seriesName: s.name, status: statusOf(p), mine: owner === OPENID };
     })
     .sort((a, b) => order[a.status] - order[b.status] || a.no.localeCompare(b.no));
