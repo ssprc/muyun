@@ -796,6 +796,81 @@ const restartApi = () => {
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
   });
 
+  await test("商家 · 作品管理：认领中的行带认领人和时间；编辑页也显示认领人；连点只做一次", async () => {
+    // 挑一件在售的，以当前用户的身份认领
+    const target = state().pieces.find((x) => !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0);
+    await api.call("claimPiece", { pieceId: target._id });
+    assert.strictEqual(pieceOf(target.no).claimer, "local-user");
+    const pad = (n) => String(n).padStart(2, "0");
+    const t = new Date(pieceOf(target.no).claimAt);
+    const timeText = `${pad(t.getMonth() + 1)}.${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+    const prevName = state().user.nickName;
+    try {
+      // 工作台「待确认认领」带 filter 进来：onLoad 一跑页签就在 data 里，不等列表回来
+      const p = load("pages/work/pieces/pieces.js");
+      p.onLoad({ filter: "pendingClaim" });
+      assert.strictEqual(p.data.filter, "pendingClaim", "带进来的筛选第一帧就进了 data");
+      p.onShow();
+      await until(() => p.data.list.length === 1);
+      let row = p.data.list[0];
+      assert.strictEqual(row._id, target._id);
+      assert.deepStrictEqual([row.statusText, row.claimerText, row.claimAtText], ["认领中，待确认", prevName, timeText], "状态、认领人、认领时间各一行");
+      assert.strictEqual(row.claimerAvatar, state().user.avatarUrl, "头像跟着 listPieces 带回来");
+      assert.deepStrictEqual(row.actions.map((a) => a.key), ["confirm", "revoke"], "认领中的操作是确认入藏、撤销认领");
+      assert.strictEqual(row.subText, prevName, "认领人那一行还是 subText，头像在它左边");
+      // 切到全部再切回来，页签计数跟着变
+      p.setFilter(ev({ key: "all" }));
+      assert.ok(p.data.list.length > 1);
+      const counts = Object.fromEntries(p.data.tabs.map((x) => [x.key, x.count]));
+      assert.strictEqual(counts.pendingClaim, 1);
+      p.setFilter(ev({ key: "pendingClaim" }));
+      assert.deepStrictEqual(p.data.list.map((x) => x._id), [target._id]);
+
+      // 编辑页：撤销认领按钮上面一块认领人
+      const e = load("pages/work/new/new.js");
+      e.onLoad({ id: target._id });
+      e.onShow();
+      await until(() => e.data.id === target._id);
+      assert.deepStrictEqual(e.data.claimInfo, { name: prevName, avatar: state().user.avatarUrl, timeText }, "编辑页 data 里有认领人");
+      assert.deepStrictEqual([e.data.canRevoke, e.data.revokeAsk.title], [true, "撤销认领"]);
+      // 再录一件：认领人清掉
+      e.again();
+      assert.strictEqual(e.data.claimInfo, null, "再录一件时不带上一个的认领人");
+
+      // 没设昵称：「未设昵称 · openid 后 4 位」，列表和编辑页都一样。演示数据不让把昵称清空，直接改存储
+      state().user.nickName = "";
+      p.onShow();
+      await until(() => p.data.list[0] && p.data.list[0].claimerText !== prevName);
+      assert.strictEqual(p.data.list[0].claimerText, "未设昵称 · user");
+      const e2 = load("pages/work/new/new.js");
+      e2.onLoad({ id: target._id });
+      e2.onShow();
+      await until(() => e2.data.id === target._id);
+      assert.strictEqual(e2.data.claimInfo.name, "未设昵称 · user");
+      state().user.nickName = prevName;
+
+      // 连点两下撤销认领：只做一次，只 toast 一次（在途守卫）
+      row = p.data.list[0];
+      const before = calls.length;
+      p.act(row, "revoke", "已撤销");
+      p.act(row, "revoke", "已撤销");
+      await until(() => !p.actBusy && p.data.list.length === 0, 4000);
+      await sleep(200);
+      const toasts = calls.slice(before).filter((c) => c.name === "showToast").map((c) => c.arg.title);
+      assert.deepStrictEqual(toasts, ["已撤销"], "连点只做一次，不会先成功再失败地各 toast 一次");
+      assert.deepStrictEqual([pieceOf(target.no).claimer, pieceOf(target.no).claimAt], ["", ""], "撤销后回到在售");
+      // 撤销以后编辑页重新读，认领人没了
+      e2.ready = false;
+      await e2.load();
+      assert.strictEqual(e2.data.claimInfo, null);
+      assert.strictEqual(e2.data.canRevoke, false);
+    } finally {
+      // 还原成在售、昵称放回去，不影响后面的用例
+      await api.call("claimAdmin", { action: "revoke", id: target._id }).catch(() => {});
+      state().user.nickName = prevName;
+    }
+  });
+
   await test("商家 · 新建档案：先选系列再选商品；正反面各一张；材质、日期、溯源码跟着带出来", async () => {
     const p = load("pages/work/new/new.js");
     p.onShow();

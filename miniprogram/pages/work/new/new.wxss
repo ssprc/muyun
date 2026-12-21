@@ -52,6 +52,10 @@
 /* 「还没有系列」「这个系列下还没有商品」这类提示后面跟一个文字链接 */
 .wx-field .wx-help .wx-btn-text { margin-left: 4px; }
 
+/* 认领中的档案：规格表里的认领人一行，名字左边一个 24px 圆头像（和作品管理列表里的一样大）。
+   行内摆放，不用 flex：规格表按基线对齐，头像只要在文字中间就行 */
+.wx-claimer-avatar { display: inline-block; width: 24px; height: 24px; margin-right: 8px; border-radius: 999px; vertical-align: middle; background: var(--vitrine); }
+
 .wx-saved .wx-h2 { margin-top: 0; }
 .wx-saved-img { margin-top: 16px; }
 .wx-saved-card { margin: 0; padding: 20px 0 0; border: 0; background: transparent; }

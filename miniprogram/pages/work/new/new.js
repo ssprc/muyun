@@ -16,6 +16,12 @@ const fenToYuanText = (fen) => (fen ? fmt.yuan(fen) : "");
 // 存档里的日期写成 2026.12.16，日期选择器要 2026-12-16
 const toPicker = (date) => String(date || "").replace(/\./g, "-");
 const fromPicker = (value) => String(value || "").replace(/-/g, ".");
+// 认领时间写成 12.21 14:32，和作品管理列表里的一样（pages/work/pieces）
+const mdTime = (ts) => {
+  if (!ts) return "";
+  const t = new Date(ts);
+  return `${fmt.pad(t.getMonth() + 1)}.${fmt.pad(t.getDate())} ${fmt.pad(t.getHours())}:${fmt.pad(t.getMinutes())}`;
+};
 
 createPage({
   data: {
@@ -57,6 +63,8 @@ createPage({
     saving: false,
     saved: null,
     canRevoke: false,
+    // 认领中的档案：认领人 { name, avatar, timeText }，撤销认领之前先对一下人；其它状态是 null
+    claimInfo: null,
     aiBusy: false,
   },
 
@@ -135,6 +143,11 @@ createPage({
           featured: !!piece.featured,
           // 认领中的可以撤销认领，已入藏的可以撤销入藏（买家退货、认错了人）
           canRevoke: piece.status === "claimed" || piece.status === "pendingClaim",
+          // 认领人：昵称没设就写「未设昵称 · openid 后 4 位」，方便在聊天里对上
+          claimInfo:
+            piece.status === "pendingClaim" && piece.claimer
+              ? { name: piece.claimerName || `未设昵称 · ${piece.claimer.slice(-4)}`, avatar: piece.claimerAvatar || "", timeText: mdTime(piece.claimAt) }
+              : null,
           revokeAsk:
             piece.status === "pendingClaim"
               ? { title: "撤销认领", content: `撤销 No. ${piece.no} 的认领吗？作品回到在售，认领人那边「认领中」会消失。`, ok: "撤销认领" }
@@ -377,6 +390,7 @@ createPage({
         editingStory: false,
         saved: null,
         canRevoke: false,
+        claimInfo: null,
         aiBusy: false,
       },
       () => {
