@@ -5,7 +5,8 @@
 //                       orderId 要一起清：站内交易的作品付款时锁着订单号，只清主人它会一直卡在「已售」
 //   markSold  { id }   标记已售：线下卖掉了，公开显示「已售出」、不显示价格
 //   unmarkSold { id }  撤销已售：回到在售
-//   backfill  {}       给老数据补上 claimer / claimAt / soldAt 三个字段（部署后跑一次，可重复跑）
+//   backfill  {}       给老数据补上 claimer / claimAt / soldAt 三个字段，并把老形态的「线下已售、等待认领」
+//                       （没上架、没主人、没锁订单）标成已售，不让新状态表把它们当成下架藏掉（部署后跑一次，可重复跑）
 const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
@@ -76,20 +77,28 @@ exports.main = async (event) => {
       return { ok: true };
     }
 
-    // 和 catalog 补新结构一个做法：只写缺字段的作品，已有的不动，可以重复跑
+    // 和 catalog 补新结构一个做法：只写缺字段的作品，已有的不动，可以重复跑。
+    // 顺手把老形态的「线下已售、等待认领」标成已售：老数据里这类作品是没上架、没主人、没锁订单、没标过已售，
+    // 按新状态表会被当成下架藏掉（详情「没有找到」、品类里被藏空）。soldAt 记它的入档日期，没有就用生产日期，再没有用今天。
+    // 有人认领的（claimer 有值）不碰
     case "backfill": {
       const { data } = await db.collection("pieces").limit(1000).get();
       let filled = 0;
+      let markedSold = 0;
       for (const p of data) {
-        if (p.claimer !== undefined && p.claimAt !== undefined && p.soldAt !== undefined) continue;
         const patch = {};
         if (p.claimer === undefined) patch.claimer = "";
         if (p.claimAt === undefined) patch.claimAt = "";
         if (p.soldAt === undefined) patch.soldAt = "";
+        if (!p.onSale && !p.owner && !p.orderId && !p.claimer && !p.soldAt) {
+          patch.soldAt = p.archivedAt || p.madeOn || today();
+          markedSold += 1;
+        }
+        if (!Object.keys(patch).length) continue;
         await db.collection("pieces").doc(p._id).update({ data: patch });
         filled += 1;
       }
-      return { ok: true, total: data.length, filled };
+      return { ok: true, total: data.length, filled, markedSold };
     }
 
     default:
