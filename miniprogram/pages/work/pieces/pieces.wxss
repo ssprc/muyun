@@ -7,5 +7,25 @@
 /* 认领人那一行加粗，比其它行的小字大一号，真机上看得清是谁 */
 .wx-claimer-name { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 
-/* 认领中的行底下那行「点这一行处理 ›」：强调色，看着像能点 */
-.wx-row-hint { margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--accent); }
+/* 行内的一键操作：文字链风格，复用 .wx-act 的尺寸（可点高度 44pt）。入口是 view 不是 button：owner 真机上嵌在可点行里的 button 点不到。
+   两个操作并排靠右，右列窄了就换行 */
+.wx-row-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; margin-top: 2px; }
+.wx-row-acts .wx-act { padding: 0 2px; color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 4px; white-space: nowrap; }
+.wx-row-acts .wx-act.is-primary { color: var(--accent); }
+.wx-row-acts .wx-act.is-danger { color: var(--danger); }
+
+/* 诊断条（调试用）：淡黄底、等宽小字，贴在底栏上方。1 行系统信息 + 最多 6 行事件，约 120px */
+.wx-diag {
+  flex: none;
+  max-height: 120px;
+  padding: 6px 12px;
+  overflow: hidden;
+  background: #FFF8DC;
+  box-shadow: inset 0 0.5px 0 #D9BE1A;
+  color: #5B4A00;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre;
+}
+.wx-diag-sys { font-weight: 600; }
