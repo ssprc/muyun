@@ -57,7 +57,7 @@
         </block>
 
         <block wx:else>
-          <!-- 轮播图：通栏首图，左右滑，点图跳到某个商品或某一件 -->
+          <!-- 轮播图：通栏首图，左右滑，点图跳到某个系列或某一件 -->
           <view wx:if="{{banners.length}}" class="wx-carousel">
             <scroll-view class="wx-track" scroll-x enhanced show-scrollbar="{{false}}" scroll-with-animation scroll-left="{{trackLeft}}" bindscroll="onTrackScroll">
               <view class="wx-track-in">
@@ -79,7 +79,7 @@
           <view class="wx-sec {{banners.length ? '' : 'first'}}">
             <view class="wx-sec-h">
               <view class="wx-label">在售作品</view>
-              <view class="wx-more" hover-class="wx-press" bindtap="goShop">全部商品<wicon name="chevron" size="16" /></view>
+              <view class="wx-more" hover-class="wx-press" bindtap="goShop">全部系列<wicon name="chevron" size="16" /></view>
             </view>
             <view wx:if="{{pieces.length}}" class="wx-grid">
               <piece-card wx:for="{{pieces}}" wx:key="_id" class="wx-card-host" piece="{{item}}" bind:open="openDetail" />

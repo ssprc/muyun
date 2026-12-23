@@ -4,10 +4,10 @@ const { call, uploadImage } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 
 const emptyForm = () => ({ id: "", image: "", title: "", subtitle: "", linkType: "none", linkId: "", enabled: true });
-// 点图去哪：none 不跳；series 是商品（器型）；piece 是某一件作品
+// 点图去哪：none 不跳；series 是器型（买家端叫「系列」）；piece 是某一件作品
 const LINK_TYPES = [
   { key: "none", label: "不跳转" },
-  { key: "series", label: "商品" },
+  { key: "series", label: "器型" },
   { key: "piece", label: "作品" },
 ];
 // 上传前压一下；压缩失败就用原图
@@ -21,7 +21,7 @@ createPage({
     form: emptyForm(),
     linkTypes: LINK_TYPES,
     list: [],
-    // 跳转目标的候选：商品和作品各一份，按当前的跳转类型挑一份给 picker
+    // 跳转目标的候选：器型和作品各一份，按当前的跳转类型挑一份给 picker
     series: [],
     pieces: [],
     targets: [],
@@ -82,7 +82,7 @@ createPage({
     }
   },
 
-  // 换了跳转类型：原来选的目标不再对（商品的 id 不是作品的 id），清掉重选
+  // 换了跳转类型：原来选的目标不再对（器型的 id 不是作品的 id），清掉重选
   pickLinkType(e) {
     const key = e.currentTarget.dataset.key;
     if (key === this.data.form.linkType) return;
@@ -121,7 +121,7 @@ createPage({
   validate() {
     const f = this.data.form;
     if (!f.image) return "请上传图片";
-    if (f.linkType !== "none" && !f.linkId) return f.linkType === "series" ? "请选择跳转到的商品" : "请选择跳转到的作品";
+    if (f.linkType !== "none" && !f.linkId) return f.linkType === "series" ? "请选择跳转到的器型" : "请选择跳转到的作品";
     return "";
   },
 

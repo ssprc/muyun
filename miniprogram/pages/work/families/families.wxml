@@ -3,7 +3,7 @@
   <view class="wx-clip">
     <view class="wx-body">
       <view class="wx-pageintro">
-        <view class="wx-p">系列是商品页顶部的切换，比如「红木×文玩」。一个系列下放着若干商品。</view>
+        <view class="wx-p">系列是买家端顶部的那排切换（买家那边叫「分类」），比如「红木×文玩」。一个系列下放着若干器型。</view>
       </view>
 
       <view class="wx-form-section wx-addrow">
@@ -27,7 +27,7 @@
         <view wx:for="{{list}}" wx:key="_id" class="wx-row">
           <view class="wx-row-l">
             <view class="wx-small">{{item.name}}</view>
-            <view class="wx-caption">{{item.productCount}} 个商品</view>
+            <view class="wx-caption">{{item.productCount}} 个器型</view>
           </view>
           <view class="wx-row-acts">
             <button class="wx-act {{index === 0 ? 'is-off' : ''}}" hover-class="wx-press" bindtap="move" data-id="{{item._id}}" data-step="-1" aria-label="上移{{item.name}}">上移</button>

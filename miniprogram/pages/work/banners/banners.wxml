@@ -3,7 +3,7 @@
   <view class="wx-clip">
     <view class="wx-body">
       <view class="wx-pageintro">
-        <view class="wx-p">首页顶上的轮播图。排在前面的先出现，停用的不显示；点图可以跳到一个商品或一件作品。</view>
+        <view class="wx-p">首页顶上的轮播图。排在前面的先出现，停用的不显示；点图可以跳到一个器型（买家端叫「系列」）或一件作品。</view>
       </view>
 
       <view class="wx-form-section wx-addrow">
@@ -48,11 +48,11 @@
         </view>
 
         <view wx:if="{{form.linkType !== 'none'}}" class="wx-field">
-          <view class="wx-flabel">{{form.linkType === 'series' ? '跳转到哪个商品' : '跳转到哪件作品'}}</view>
+          <view class="wx-flabel">{{form.linkType === 'series' ? '跳转到哪个器型' : '跳转到哪件作品'}}</view>
           <picker range="{{targetNames}}" value="{{targetIndex}}" bindchange="onTarget" disabled="{{!targets.length}}">
-            <view class="wx-input wx-picker {{targetLabel ? '' : 'is-ph'}}">{{targetLabel || (form.linkType === 'series' ? '选择商品' : '选择作品')}}</view>
+            <view class="wx-input wx-picker {{targetLabel ? '' : 'is-ph'}}">{{targetLabel || (form.linkType === 'series' ? '选择器型' : '选择作品')}}</view>
           </picker>
-          <view wx:if="{{!targets.length}}" class="wx-help wx-caption">还没有可选的{{form.linkType === 'series' ? '商品' : '作品'}}。</view>
+          <view wx:if="{{!targets.length}}" class="wx-help wx-caption">还没有可选的{{form.linkType === 'series' ? '器型' : '作品'}}。</view>
         </view>
 
         <view class="wx-field-row">
@@ -77,7 +77,7 @@
               <view class="wx-small">{{item.title || '未命名'}}</view>
               <view wx:if="{{item.subtitle}}" class="wx-caption">{{item.subtitle}}</view>
               <view class="wx-caption">
-                <block wx:if="{{item.linkType === 'series'}}">商品 · {{item.linkName || '目标已删除'}}</block>
+                <block wx:if="{{item.linkType === 'series'}}">器型 · {{item.linkName || '目标已删除'}}</block>
                 <block wx:elif="{{item.linkType === 'piece'}}">作品 · {{item.linkName || '目标已删除'}}</block>
                 <block wx:else>不跳转</block>
               </view>

@@ -33,7 +33,7 @@ const SYSTEM = [
 function ask(input) {
   const facts = [
     input.name && `名称：${input.name}`,
-    input.seriesName && `商品：${input.seriesName}`,
+    input.seriesName && `系列：${input.seriesName}`,
     input.material && `材质：${input.material}`,
     input.craft && `工艺：${input.craft}`,
   ].filter(Boolean);

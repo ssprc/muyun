@@ -1,2 +1,2 @@
 /* 我的订单：五个状态页签，放不下时可以横向滑。
-   横向滚动的样式（.wx-filter-scroll / .wx-filter-tabs）在 app.wxss 里，商品页的系列切换和材质筛选也用 */
+   横向滚动的样式（.wx-filter-scroll / .wx-filter-tabs）在 app.wxss 里，系列页的分类切换和材质筛选也用 */

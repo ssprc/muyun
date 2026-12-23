@@ -84,12 +84,12 @@
             </view>
           </view>
           <view class="wx-field">
-            <view class="wx-flabel">商品</view>
+            <view class="wx-flabel">器型</view>
             <picker range="{{seriesNames}}" value="{{seriesIndex}}" bindchange="onSeries" disabled="{{!series.length}}">
-              <view class="wx-input wx-picker {{seriesId ? '' : 'is-ph'}}">{{seriesLabel || (familyId ? '这个系列下还没有商品' : '先选系列')}}</view>
+              <view class="wx-input wx-picker {{seriesId ? '' : 'is-ph'}}">{{seriesLabel || (familyId ? '这个系列下还没有器型' : '先选系列')}}</view>
             </picker>
             <view wx:if="{{familyId && !series.length}}" class="wx-help wx-caption">
-              <button class="wx-btn-text" hover-class="wx-press" bindtap="goProducts">去商品管理里建一个</button>
+              <button class="wx-btn-text" hover-class="wx-press" bindtap="goProducts">去器型管理里建一个</button>
             </view>
           </view>
           <view class="wx-field">
@@ -113,7 +113,7 @@
               <input class="wx-input wx-num" value="{{traceCode}}" bindinput="onTrace" maxlength="32" placeholder="自动生成，也可以自己填" placeholder-class="wx-ph" aria-label="溯源码" />
               <button wx:if="{{!traceAuto}}" class="wx-btn-text" hover-class="wx-press" bindtap="resetTrace">按规则生成</button>
             </view>
-            <view wx:if="{{traceAuto && !traceCode}}" class="wx-help wx-caption">这个商品或材质还没有设代码，暂时生成不了。可以去商品管理、材质管理里设，也可以自己填。</view>
+            <view wx:if="{{traceAuto && !traceCode}}" class="wx-help wx-caption">这个器型或材质还没有设代码，暂时生成不了。可以去器型管理、材质管理里设，也可以自己填。</view>
             <view wx:else class="wx-help wx-caption">品类码-材质码-年月日-当天第几件，跟着上面的选择自动变。</view>
           </view>
           <view class="wx-field">

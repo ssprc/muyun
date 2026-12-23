@@ -1,4 +1,4 @@
-// 商家 · 商品管理：一个商品就是一个器型（数据里的 series）。点一行进去改名称、所属系列、品类码和可定制的材质。
+// 商家 · 器型管理：一个器型就是一个款（数据里的 series，买家端叫「系列」）。点一行进去改名称、所属系列、品类码和可定制的材质。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const go = require("../../../utils/nav");
@@ -15,7 +15,7 @@ createPage({
       const { series } = await call("catalog", { action: "list" });
       this.setData({ loaded: true, list: series });
     } catch (e) {
-      toast((e && e.message) || "商品加载失败");
+      toast((e && e.message) || "器型加载失败");
     }
   },
 

@@ -49,7 +49,7 @@
 .wx-ai { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .wx-ai .wx-btn-text[disabled] { color: var(--muted); text-decoration-color: transparent; }
 .wx-ai .wx-help { flex: 1; margin-top: 0; line-height: 1.5; }
-/* 「还没有系列」「这个系列下还没有商品」这类提示后面跟一个文字链接 */
+/* 「还没有系列」「这个系列下还没有器型」这类提示后面跟一个文字链接 */
 .wx-field .wx-help .wx-btn-text { margin-left: 4px; }
 
 /* 认领中的档案：规格表里的认领人一行，名字左边一个 24px 圆头像（和作品管理列表里的一样大）。

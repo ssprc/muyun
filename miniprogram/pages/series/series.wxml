@@ -1,11 +1,11 @@
 <view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
   <block wx:if="{{notFound}}">
-    <nav back title="商品" />
+    <nav back title="系列" />
     <view class="wx-clip">
       <view class="wx-body">
         <view class="wx-fail">
           <wicon name="alert" size="40" class="wx-fail-ic" />
-          <view class="wx-h2">没有找到这个商品</view>
+          <view class="wx-h2">没有找到这个系列</view>
           <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="goShop">去看看别的</button>
         </view>
       </view>
@@ -70,7 +70,7 @@
 
   <!-- 加载中：先摆一张空封面和一张空展签 -->
   <block wx:else>
-    <nav back title="商品" />
+    <nav back title="系列" />
     <view class="wx-clip">
       <view class="wx-body">
         <view class="wx-skel-cover"></view>

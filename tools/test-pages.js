@@ -186,7 +186,7 @@ const restartApi = () => {
     first.onShow();
     assert.strictEqual(first.data.loading, true, "第一次没有缓存，先是骨架屏");
     await until(() => !first.data.loading);
-    assert.ok(store["wuxiang.cache.v1:getSeries:{}"], "商品是公开的目录数据，存一份到本地");
+    assert.ok(store["wuxiang.cache.v1:getSeries:{}"], "系列是公开的目录数据，存一份到本地");
     assert.ok(!store["wuxiang.cache.v1:getUser:{}"] && !store["wuxiang.cache.v1:getGallery:{}"], "带用户的数据只留在内存里");
 
     // 再进一次：onShow 返回时内容就已经在页面上了（不用等网络回来）
@@ -411,22 +411,38 @@ const restartApi = () => {
     cfg.lifetimes.detached.call(d);
   });
 
-  await test("商品：顶部按系列切换，下面只显示那个系列的商品；商品页按材质筛单件", async () => {
+  await test("系列：顶部按分类切换，下面只显示那个分类下的系列，售罄的置后；系列页按材质筛作品", async () => {
     const shop = load("pages/shop/shop.js");
     shop.onShow();
     await until(() => !shop.data.loading);
     assert.deepStrictEqual(shop.data.families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]]);
-    assert.strictEqual(shop.data.familyName, "全部商品");
-    assert.deepStrictEqual(shop.data.series.map((s) => s.name), ["龟背竹杯垫", "茶则", "镇纸", "香插"]);
+    assert.strictEqual(shop.data.familyName, "全部系列");
+    // 演示数据里镇纸（下架）、香插（已入藏）在售 0 件：排到最后，组内先后不变
+    assert.deepStrictEqual(shop.data.series.map((s) => [s.name, s.onSaleCount]), [["龟背竹杯垫", 2], ["茶则", 1], ["镇纸", 0], ["香插", 0]]);
     assert.strictEqual(shop.data.series[0].priceText, "¥148–168");
     assert.deepStrictEqual([shop.data.series[0].familyName, shop.data.series[0].custom], ["红木×热植", true]);
-    // 点一个系列：只剩它下面的商品
+    // 点一个分类：只剩它下面的系列，售罄的照样在后面
     shop.setFamily(ev({ id: "f-wenwan" }));
     assert.deepStrictEqual([shop.data.familyId, shop.data.familyName, shop.data.series.map((s) => s.name)], ["f-wenwan", "红木×文玩", ["茶则", "镇纸", "香插"]]);
     shop.setFamily(ev({ id: "" }));
     assert.strictEqual(shop.data.series.length, 4, "回到全部");
     shop.openSeries(ev({ id: "s-guibeizhu" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/series/series?id=s-guibeizhu");
+
+    // 把茶则下架、镇纸上架：有货的（龟背竹杯垫、镇纸）在前并保持原来先后，售罄的（茶则、香插）置后也保持先后
+    pieceOf("0005").onSale = false;
+    Object.assign(pieceOf("0003"), { onSale: true, priceFen: 9800 });
+    api.clearCache();
+    const resorted = load("pages/shop/shop.js");
+    resorted.onShow();
+    await until(() => !resorted.data.loading && resorted.data.series.length === 4);
+    assert.deepStrictEqual(resorted.data.series.map((s) => [s.name, s.onSaleCount]), [["龟背竹杯垫", 2], ["镇纸", 1], ["茶则", 0], ["香插", 0]], "售罄的置后，两组里各自保持原来的先后");
+    resorted.setFamily(ev({ id: "f-wenwan" }));
+    assert.deepStrictEqual(resorted.data.series.map((s) => s.name), ["镇纸", "茶则", "香插"], "分类里也是售罄的在后");
+    // 改回演示数据
+    pieceOf("0005").onSale = true;
+    Object.assign(pieceOf("0003"), { onSale: false, priceFen: 0 });
+    api.clearCache();
 
     const s = load("pages/series/series.js");
     s.onLoad({ id: "s-guibeizhu" });
@@ -447,7 +463,7 @@ const restartApi = () => {
     assert.strictEqual(s.data.visible.length, 3);
     s.openDetail(ev({}, { id: "local-0007" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/detail/detail?id=local-0007");
-    // 只有一种材质的商品不显示筛选条；找不到的商品显示没找到
+    // 只有一种材质的系列不显示筛选条；找不到的系列显示没找到
     const one = load("pages/series/series.js");
     one.onLoad({ id: "s-chaze" });
     one.onShow();
@@ -459,7 +475,7 @@ const restartApi = () => {
     await until(() => missing.data.notFound);
   });
 
-  await test("作品详情：正反面、收藏、同款的其他单件、商品入口、档案里的溯源", async () => {
+  await test("作品详情：正反面、收藏、同款的其他单件、系列入口、档案里的溯源", async () => {
     const p = load("pages/detail/detail.js");
     p.onLoad({ id: "local-0007" });
     p.onShow();
@@ -468,7 +484,7 @@ const restartApi = () => {
     assert.strictEqual(p.data.favorited, false);
     assert.deepStrictEqual(p.data.sameSeries.map((x) => x.no), ["0001", "0008"]);
     assert.strictEqual(p.data.specs[0].v, "龟背竹杯垫");
-    assert.deepStrictEqual(p.data.specs.map((x) => x.k), ["商品", "材质", "工艺", "尺寸", "溯源码", "生产", "入档"]);
+    assert.deepStrictEqual(p.data.specs.map((x) => x.k), ["系列", "材质", "工艺", "尺寸", "溯源码", "生产", "入档"]);
     assert.deepStrictEqual([p.data.specs[4].v, p.data.specs[5].v], ["BJ-DHS-261012-01", "2026.10.12，当天第 1 件"]);
     assert.strictEqual(p.data.viewLabel, "正面");
     p.setView(ev({ index: 1 }));
@@ -491,7 +507,7 @@ const restartApi = () => {
     await until(() => missing.data.notFound);
   });
 
-  await test("商品收藏页", async () => {
+  await test("作品收藏页", async () => {
     const f = load("pages/favorites/favorites.js");
     f.onShow();
     await until(() => !f.data.loading);
@@ -1015,20 +1031,20 @@ const restartApi = () => {
     }
   });
 
-  await test("商家 · 新建档案：先选系列再选商品；正反面各一张；材质、日期、溯源码跟着带出来", async () => {
+  await test("商家 · 新建档案：先选系列再选器型；正反面各一张；材质、日期、溯源码跟着带出来", async () => {
     const p = load("pages/work/new/new.js");
     p.onShow();
     await until(() => p.data.allSeries.length === 4 && p.data.traceCode);
-    // 默认：第一个系列、它的第一个商品、第一种材质；生产日期是今天
+    // 默认：第一个系列、它的第一个器型、第一种材质；生产日期是今天
     assert.deepStrictEqual([p.data.familyId, p.data.seriesId, p.data.materialId], ["f-wenwan", "s-chaze", "m-dhs"]);
     assert.deepStrictEqual([p.data.familyLabel, p.data.seriesLabel, p.data.form.material], ["红木×文玩", "茶则", "大红酸枝"]);
-    assert.deepStrictEqual(p.data.seriesNames, ["茶则", "镇纸", "香插"], "商品列表里只有所选系列下的");
+    assert.deepStrictEqual(p.data.seriesNames, ["茶则", "镇纸", "香插"], "器型列表里只有所选系列下的");
     assert.strictEqual(p.data.madeOn, todayText());
     assert.strictEqual(p.data.traceCode, `CZ-DHS-${todayCode()}-${seqOfToday()}`, "溯源码按规则自动生成");
     await p.save();
     assert.strictEqual(lastCall("showToast").arg.title, "请添加正面图");
 
-    // 换系列：商品换成这个系列下的
+    // 换系列：器型换成这个系列下的
     p.onFamily(ev({}, { value: 1 }));
     assert.deepStrictEqual([p.data.familyId, p.data.seriesId, p.data.seriesLabel, p.data.seriesNames], ["f-rezhi", "s-guibeizhu", "龟背竹杯垫", ["龟背竹杯垫"]]);
     p.onFamily(ev({}, { value: 0 }));
@@ -1085,12 +1101,12 @@ const restartApi = () => {
     const saved = p.data.saved;
     assert.deepStrictEqual([saved.no, saved.seriesName, saved.statusText], ["0009", "镇纸", "在售"]);
     assert.deepStrictEqual([saved.material, saved.materialId, saved.images, saved.madeOn, saved.traceCode, saved.seqOfDay], ["交趾黄檀", "m-jzh", ["wxfile://a.jpg", "wxfile://d.jpg"], "2031.02.03", "ZZ-JZH-310203-01", 1]);
-    // 再录一件：系列、商品、材质留着（一般是同一批），图和日期重来
+    // 再录一件：系列、器型、材质留着（一般是同一批），图和日期重来
     p.again();
     assert.deepStrictEqual([p.data.front, p.data.back, p.data.seriesId, p.data.materialId, p.data.madeOn], ["", "", "s-zhenzhi", "m-jzh", todayText()]);
     await until(() => p.data.traceCode === `ZZ-JZH-${todayCode()}-${seqOfToday()}`);
 
-    // 编辑：系列、商品、材质、日期、溯源码和正反面都带出来
+    // 编辑：系列、器型、材质、日期、溯源码和正反面都带出来
     const e = load("pages/work/new/new.js");
     e.onLoad({ id: "local-0003" });
     e.onShow();
@@ -1363,11 +1379,11 @@ const restartApi = () => {
     p.goNew();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new");
     // 入口去重：目录管理只在「更多」，工作台不再有这三行和它们的处理函数
-    assert.deepStrictEqual([typeof p.goProducts, typeof p.goFamilies, typeof p.goMaterials], ["undefined", "undefined", "undefined"], "工作台不再有商品 / 系列 / 材质管理的入口");
+    assert.deepStrictEqual([typeof p.goProducts, typeof p.goFamilies, typeof p.goMaterials], ["undefined", "undefined", "undefined"], "工作台不再有器型 / 系列 / 材质管理的入口");
     const homeTpl = wxmlText("pages/work/home/home.wxml");
     // 新建档案：数字格下面的整宽主按钮，跟着 loaded 显示（加载失败时只留「重试」一颗主按钮）
     assert.ok(/<view wx:if="\{\{loaded\}\}" class="wx-home-new">\s*<button class="wx-btn wx-btn-primary wx-btn-block"[^>]*bindtap="goNew">＋ 新建档案<\/button>/.test(homeTpl), "新建档案是整宽主按钮，文案「＋ 新建档案」");
-    assert.ok(!/商品管理|系列管理|材质管理/.test(homeTpl), "模板里也没有目录管理的三行");
+    assert.ok(!/器型管理|系列管理|材质管理/.test(homeTpl), "模板里也没有目录管理的三行");
     // 格子 → 筛选的映射只存在模板里（上面的用例是直接调处理函数，盯不住它）：把四个数字格切开，每格同时查筛选值和文案。
     // 经营那组数字格没有 hover-class，待处理那组绑的是 goTodo，都不会被这个切分捞到
     const cells = homeTpl.split('class="wx-stat" hover-class="wx-press" bindtap="goPieces"').slice(1);
@@ -1433,7 +1449,7 @@ const restartApi = () => {
     assert.strictEqual(lastCall("switchTab").arg.url, "/pages/home/home", "切回买家模式回到首页标签页");
   });
 
-  await test("商家 · 系列管理：添加、改名、上下移、删除空系列；有商品的删不掉", async () => {
+  await test("商家 · 系列管理：添加、改名、上下移、删除空系列；有器型的删不掉", async () => {
     const p = load("pages/work/families/families.js");
     p.onShow();
     await until(() => p.data.loaded);
@@ -1456,15 +1472,15 @@ const restartApi = () => {
     assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×热植", "红木×文玩", "红木×茶器"]);
     await p.move(ev({ id: tea, step: -1 }));
     assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×热植", "红木×茶器", "红木×文玩"]);
-    // 买家的商品页跟着这个顺序
+    // 买家的系列页跟着这个顺序
     const shop = load("pages/shop/shop.js");
     shop.onShow();
     await until(() => !shop.data.loading);
     assert.deepStrictEqual(shop.data.families.map((f) => f.name), ["红木×热植", "红木×茶器", "红木×文玩"]);
 
-    // 有商品的删不掉；空的可以删
+    // 有器型的删不掉；空的可以删
     p.remove(ev({ id: "f-wenwan" }));
-    await until(() => (lastCall("showToast").arg.title || "").includes("先把商品移到别的系列"));
+    await until(() => (lastCall("showToast").arg.title || "").includes("先把器型移到别的系列"));
     p.remove(ev({ id: tea }));
     await until(() => p.data.list.length === 2);
     assert.deepStrictEqual(p.data.list.map((f) => f.name), ["红木×热植", "红木×文玩"]);
@@ -1522,7 +1538,7 @@ const restartApi = () => {
       p.data.list.map((b) => [b.title, b.linkType, b.linkName, b.enabled]),
       [["龟背竹杯垫", "series", "龟背竹杯垫", true], ["双色 · No. 0007", "piece", "龟背竹杯垫 · 双色", true], ["茶则 · 一叶", "piece", "茶则 · 一叶", true]],
     );
-    assert.ok(p.data.series.length >= 4 && p.data.pieces.length >= 6, "商品和作品的清单读进来了，给 picker 用");
+    assert.ok(p.data.series.length >= 4 && p.data.pieces.length >= 6, "器型和作品的清单读进来了，给 picker 用");
     assert.deepStrictEqual(p.data.targets, [], "一开始是不跳转，没有可选的目标");
 
     // 没传图不能保存
@@ -1551,7 +1567,7 @@ const restartApi = () => {
     p.onTarget(ev({}, { value: 2 }));
     const picked = p.data.pieces[2];
     assert.deepStrictEqual([p.data.form.linkId, p.data.targetLabel], [picked._id, `No. ${picked.no} · ${picked.name}`]);
-    // 换了跳转类型：原来选的目标不再对，清掉重选；商品和作品各用各的清单
+    // 换了跳转类型：原来选的目标不再对，清掉重选；器型和作品各用各的清单
     p.pickLinkType(ev({ key: "series" }));
     assert.strictEqual(p.data.form.linkId, "");
     assert.deepStrictEqual(p.data.targetNames, p.data.series.map((s) => s.name));
@@ -1614,7 +1630,7 @@ const restartApi = () => {
     assert.ok(!state().banners.some((b) => b._id === added._id));
   });
 
-  await test("商家 · 商品管理 → 商品编辑：新建、改所属系列和品类码、可定制的材质；下面有作品的删不掉", async () => {
+  await test("商家 · 器型管理 → 器型编辑：新建、改所属系列和品类码、可定制的材质；下面有作品的删不掉", async () => {
     const list = load("pages/work/products/products.js");
     list.onShow();
     await until(() => list.data.loaded);
@@ -1637,7 +1653,7 @@ const restartApi = () => {
     p.onAreaBlur();
     assert.deepStrictEqual([p.data.editingStory, p.data.form.story], [false, "从一片叶子开始。"]);
     await p.save();
-    assert.strictEqual(lastCall("showToast").arg.title, "请填写商品名称");
+    assert.strictEqual(lastCall("showToast").arg.title, "请填写器型名称");
     p.onField(ev({ key: "name" }, { value: "杯托" }));
     p.onCode(ev({}, { value: "bt" }));
     p.onField(ev({ key: "intro" }, { value: "托住杯子" }));
@@ -1651,7 +1667,7 @@ const restartApi = () => {
     const made = state().series.find((s) => s.name === "杯托");
     assert.deepStrictEqual([made.code, made.familyId, made.listed, made.custom, made.customMaterialIds], ["BT", "f-rezhi", false, true, ["m-wah"]], "品类码存成大写，可定制的材质记下来");
 
-    // 再进这个商品：填过的都在；品类码不对会被拦下
+    // 再进这个器型：填过的都在；品类码不对会被拦下
     const e = load("pages/work/product/product.js");
     e.onLoad({ id: made._id });
     e.onShow();
@@ -1663,7 +1679,7 @@ const restartApi = () => {
     e.onCode(ev({}, { value: "TOOLONG" }));
     await e.save();
     assert.strictEqual(lastCall("showToast").arg.title, "品类码是 1 到 4 位字母或数字");
-    // 改成在商品页显示：买家的商品页上看得到它和它能做的材质
+    // 改成在系列页显示：买家的系列页上看得到它和它能做的材质
     e.onCode(ev({}, { value: "bt" }));
     e.toggleListed();
     await e.save();
@@ -1672,7 +1688,7 @@ const restartApi = () => {
     await until(() => !shop.data.loading);
     const shown = shop.data.series.find((s) => s._id === made._id);
     assert.deepStrictEqual([shown.name, shown.familyName, shown.customMaterials], ["杯托", "红木×热植", ["微凹黄檀"]]);
-    // 关掉「可以定制」再保存：之前勾过的材质不再跟着这个商品
+    // 关掉「可以定制」再保存：之前勾过的材质不再跟着这个器型
     e.toggleCustom();
     await e.save();
     await until(() => state().series.find((s) => s._id === made._id).custom === false);

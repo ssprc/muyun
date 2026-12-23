@@ -10,20 +10,20 @@ const yuan = (fen) => {
   return n % 100 ? `${Math.floor(n / 100)}.${String(n % 100).padStart(2, "0").replace(/0$/, "")}` : String(Math.floor(n / 100));
 };
 
-// 商品详情：商品介绍 + 这个商品下的所有单件。在售的排前面，其余按编号。
+// 系列详情：系列介绍 + 这个系列下的所有作品。在售的排前面，其余按编号。
 // 另带两样给筛选和展示用：materials 是各材质有多少件，可定制的材质名挂在 series 上。
-// 界面上的叫法：商品是器型（数据里的 series），系列是它上面的分组。
+// 界面上的叫法：买家端叫「系列」，商家端叫器型（数据里的 series）；families 是它上面的分类（商家端叫系列）。
 exports.main = async (event) => {
   const { OPENID } = cloud.getWXContext();
   const [{ data: s }, { data }, { data: families }, { data: materials }] = await Promise.all([
     db.collection("series").doc(event.id).get().catch(() => ({ data: null })),
-    // 没有这个商品时不去查作品
+    // 没有这个系列时不去查作品
     db.collection("pieces").where({ seriesId: event.id }).orderBy("no", "asc").limit(500).get().catch(() => ({ data: [] })),
     // families、materials 是后加的集合，还没建时按空的算
     db.collection("families").limit(200).get().catch(() => ({ data: [] })),
     db.collection("materials").limit(200).get().catch(() => ({ data: [] })),
   ]);
-  if (!s) return fail("NOT_FOUND", "没有找到这个商品");
+  if (!s) return fail("NOT_FOUND", "没有找到这个系列");
 
   // 下架的作品不摆出来。列表、材质计数、件数都按这个算，不然材质页签显示的数和点进去的对不上
   const visible = data.filter((p) => statusOf(p) !== "hidden");

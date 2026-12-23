@@ -44,7 +44,7 @@ exports.main = async (event = {}) => {
   const report = { collections: {}, families: 0, materials: 0, series: 0, pieces: [], banners: [], uploaded: 0 };
   await ensureCollections(report);
 
-  // 系列和材质写在商品前面：商品的 familyId、材质码要对应得上
+  // 分类和材质写在器型前面：器型的 familyId、材质码要对应得上
   for (const f of seed.families) {
     if (await exists("families", f._id)) continue;
     await db.collection("families").doc(f._id).set({ data: f.doc });

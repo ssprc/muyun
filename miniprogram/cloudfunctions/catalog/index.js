@@ -1,14 +1,14 @@
-// 商家的目录管理：系列（families）、材质（materials）、商品（series）的增改删和排序，首页轮播图（banners）的管理，外加溯源码预览。仅主理人可调。
-// 界面上的叫法分三层：系列是最上面的分组（红木×文玩），商品是器型（龟背竹杯垫，数据里的 series），再往下是单件（pieces）。
+// 商家的目录管理：系列（families）、材质（materials）、器型（series）的增改删和排序，首页轮播图（banners）的管理，外加溯源码预览。仅主理人可调。
+// 界面上的叫法分三层：系列是最上面的分组（红木×文玩），器型是一个款（龟背竹杯垫，数据里的 series，买家端叫「系列」），再往下是作品（pieces）。
 // 一个函数管这几样，action 区分做哪件事：
 //   list           全部读出来，工作台的几个页面和新建档案的选择器都用它
 //   saveFamily     { id?, name }          新建或改名
 //   sortFamilies   { ids }                按这个顺序排
-//   removeFamily   { id }                 系列下还有商品时不能删
+//   removeFamily   { id }                 系列下还有器型时不能删
 //   saveMaterial   { id?, name, code }    新建，或改名、改材质码
-//   removeMaterial { id }                 有作品在用、或有商品把它列为可定制时不能删
+//   removeMaterial { id }                 有作品在用、或有器型把它列为可定制时不能删
 //   saveSeries     { id?, name, familyId, code, intro, story, cover, listed, custom, customMaterialIds }
-//   removeSeries   { id }                 商品下还有作品时不能删
+//   removeSeries   { id }                 器型下还有作品时不能删
 //   listBanners    首页轮播图全部读出来，按 sort 排，带上跳转目标的名字（linkName）
 //   saveBanner     { id?, image, title, subtitle, linkType, linkId, enabled }   新建或编辑，新加的排到末尾
 //   sortBanners    { ids }                按这个顺序排
@@ -17,7 +17,7 @@
 // 溯源码的规则是「品类码-材质码-年月日-当天第几件」，第几件是这天全部作品一起数。
 //
 // list 会顺手把新结构补齐（可以重复跑，已有的不动）：建 families、materials 两个集合；
-// 材质库是空的，就把已有作品用到的材质录进去；给没有品类码的商品补一个占位码。系列要商家自己建。
+// 材质库是空的，就把已有作品用到的材质录进去；给没有品类码的器型补一个占位码。系列要商家自己建。
 const cloud = require("wx-server-sdk");
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
@@ -31,7 +31,7 @@ const fail = (code, msg) => ({ ok: false, code, msg });
 const MADE_ON = /^\d{4}\.\d{2}\.\d{2}$/;
 // 品类码、材质码：1 到 4 位字母或数字
 const SHORT_CODE = /^[A-Za-z0-9]{1,4}$/;
-// 轮播图点进去的去处：商品（series）、某件作品（piece），或者不跳
+// 轮播图点进去的去处：器型（series）、某件作品（piece），或者不跳
 const LINK_TYPES = ["none", "series", "piece"];
 const text = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0);
@@ -60,7 +60,7 @@ const materialList = (materials, series, pieces) =>
     customCount: series.filter((s) => (s.customMaterialIds || []).includes(m._id)).length,
   }));
 
-// 商品给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算，件数不含下架的（和 getSeries、getSeriesDetail 一个口径）
+// 器型给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算，件数不含下架的（和 getSeries、getSeriesDetail 一个口径）
 function publicSeries(families, materials, pieces, s) {
   const mine = pieces.filter((p) => p.seriesId === s._id).map((p) => ({ ...p, status: statusOf(p) }));
   const sale = mine.filter((p) => p.status === "sale");
@@ -80,7 +80,7 @@ function publicSeries(families, materials, pieces, s) {
   };
 }
 
-// 按规则算下一个溯源码。商品没有品类码、材质没有材质码时算不出来，返回空串
+// 按规则算下一个溯源码。器型没有品类码、材质没有材质码时算不出来，返回空串
 function nextTrace(series, material, madeOn, count) {
   const day = String(madeOn || "").replace(/\D/g, "").slice(2);
   if (!series || !material || !SHORT_CODE.test(series.code || "") || !SHORT_CODE.test(material.code || "") || day.length !== 6) return "";
@@ -118,7 +118,7 @@ async function ensureCatalog() {
       await db.collection("pieces").where({ material: names[i] }).update({ data: { materialId: _id } });
     }
   }
-  // 没有品类码的商品补一个占位码 P1、P2…，避开已经在用的（包括这一次刚补出去的）
+  // 没有品类码的器型补一个占位码 P1、P2…，避开已经在用的（包括这一次刚补出去的）
   const used = new Set(series.map((s) => s.code).filter(Boolean));
   let n = 0;
   for (const s of series) {
@@ -177,7 +177,7 @@ exports.main = async (event) => {
 
     case "removeFamily": {
       const used = await db.collection("series").where({ familyId: d.id }).count().catch(() => ({ total: 0 }));
-      if (used.total) return fail("INVALID", "这个系列下还有商品，先把商品移到别的系列");
+      if (used.total) return fail("INVALID", "这个系列下还有器型，先把器型移到别的系列");
       const res = await db.collection("families").doc(d.id).remove().catch(() => ({ stats: { removed: 0 } }));
       if (!res.stats || !res.stats.removed) return fail("NOT_FOUND", "没有找到这个系列");
       const [families, series] = await Promise.all([all("families"), all("series")]);
@@ -209,10 +209,10 @@ exports.main = async (event) => {
     }
 
     case "removeMaterial": {
-      // 商品数量不多，可定制的清单直接读出来在函数里查
+      // 器型数量不多，可定制的清单直接读出来在函数里查
       const [used, series] = await Promise.all([db.collection("pieces").where({ materialId: d.id }).count().catch(() => ({ total: 0 })), all("series")]);
       if (used.total) return fail("INVALID", "还有作品用着这个材质，不能删");
-      if (series.some((s) => (s.customMaterialIds || []).includes(d.id))) return fail("INVALID", "有商品把它列为可定制的材质，先取消再删");
+      if (series.some((s) => (s.customMaterialIds || []).includes(d.id))) return fail("INVALID", "有器型把它列为可定制的材质，先取消再删");
       const res = await db.collection("materials").doc(d.id).remove().catch(() => ({ stats: { removed: 0 } }));
       if (!res.stats || !res.stats.removed) return fail("NOT_FOUND", "没有找到这个材质");
       const [materials, pieces] = await Promise.all([all("materials"), all("pieces")]);
@@ -221,7 +221,7 @@ exports.main = async (event) => {
 
     case "saveSeries": {
       const name = text(d.name, 20);
-      if (!name) return fail("INVALID", "请填写商品名称");
+      if (!name) return fail("INVALID", "请填写器型名称");
       const code = text(d.code, 8).toUpperCase();
       if (code && !SHORT_CODE.test(code)) return fail("INVALID", "品类码是 1 到 4 位字母或数字");
       const [families, materials, series, pieces] = await Promise.all([all("families"), all("materials"), all("series"), all("pieces")]);
@@ -243,7 +243,7 @@ exports.main = async (event) => {
       let saved;
       if (d.id) {
         const { data: old } = await db.collection("series").doc(d.id).get().catch(() => ({ data: null }));
-        if (!old) return fail("NOT_FOUND", "没有找到这个商品");
+        if (!old) return fail("NOT_FOUND", "没有找到这个器型");
         await db.collection("series").doc(d.id).update({ data: fields });
         saved = Object.assign({}, old, fields);
       } else {
@@ -256,9 +256,9 @@ exports.main = async (event) => {
 
     case "removeSeries": {
       const used = await db.collection("pieces").where({ seriesId: d.id }).count().catch(() => ({ total: 0 }));
-      if (used.total) return fail("INVALID", "这个商品下还有作品，不能删");
+      if (used.total) return fail("INVALID", "这个器型下还有作品，不能删");
       const res = await db.collection("series").doc(d.id).remove().catch(() => ({ stats: { removed: 0 } }));
-      if (!res.stats || !res.stats.removed) return fail("NOT_FOUND", "没有找到这个商品");
+      if (!res.stats || !res.stats.removed) return fail("NOT_FOUND", "没有找到这个器型");
       return { ok: true };
     }
 
@@ -274,9 +274,9 @@ exports.main = async (event) => {
       const linkType = d.linkType || "none";
       if (!LINK_TYPES.includes(linkType)) return fail("INVALID", "跳转类型不对");
       const linkId = linkType === "none" ? "" : text(d.linkId, 64);
-      if (linkType !== "none" && !linkId) return fail("INVALID", "请选择点击后跳到的商品或作品");
+      if (linkType !== "none" && !linkId) return fail("INVALID", "请选择点击后跳到的器型或作品");
       const [banners, series, pieces] = await Promise.all([all("banners"), all("series"), all("pieces")]);
-      if (linkType === "series" && !series.some((s) => s._id === linkId)) return fail("INVALID", "跳转的商品已经不在了，请重新选择");
+      if (linkType === "series" && !series.some((s) => s._id === linkId)) return fail("INVALID", "跳转的器型已经不在了，请重新选择");
       if (linkType === "piece" && !pieces.some((p) => p._id === linkId)) return fail("INVALID", "跳转的作品已经不在了，请重新选择");
       const fields = { image, title: text(d.title, 20), subtitle: text(d.subtitle, 30), linkType, linkId, updatedAt: now };
       if (d.id) {
@@ -314,7 +314,7 @@ exports.main = async (event) => {
       return { ok: true, banners: bannerList(banners, series, pieces) };
     }
 
-    // 溯源码预览：新建档案时，商品、材质、日期一变就问一次。excludeId 是正在编辑的那件，不算进当天的数
+    // 溯源码预览：新建档案时，器型、材质、日期一变就问一次。excludeId 是正在编辑的那件，不算进当天的数
     case "trace": {
       const madeOn = MADE_ON.test(d.madeOn || "") ? d.madeOn : today();
       const [seriesDoc, materialDoc, count] = await Promise.all([

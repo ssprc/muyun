@@ -1,5 +1,5 @@
 <view class="wx has-foot {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
-  <nav back title="{{id ? '编辑商品' : '新建商品'}}" />
+  <nav back title="{{id ? '编辑器型' : '新建器型'}}" />
   <view class="wx-clip">
     <view class="wx-body">
       <view class="wx-form-section">
@@ -23,7 +23,7 @@
         </view>
         <view class="wx-field">
           <view class="wx-flabel">一句话介绍</view>
-          <input class="wx-input" value="{{form.intro}}" data-key="intro" maxlength="60" placeholder="商品页上的一句介绍" placeholder-class="wx-ph" bindinput="onField" />
+          <input class="wx-input" value="{{form.intro}}" data-key="intro" maxlength="60" placeholder="买家端系列页上的一句介绍" placeholder-class="wx-ph" bindinput="onField" />
         </view>
         <view class="wx-field">
           <view class="wx-flabel">来历</view>
@@ -42,11 +42,11 @@
               <view class="wx-cover-label">{{uploading ? '上传中' : '拍照或从相册选'}}</view>
             </view>
           </view>
-          <view class="wx-help wx-caption">商品列表和商品页用的图，正方形。点一下可以更换。</view>
+          <view class="wx-help wx-caption">买家端系列页的列表和详情用的图，正方形。点一下可以更换。</view>
         </view>
 
         <view class="wx-field-row">
-          <view class="wx-flabel">在商品页显示</view>
+          <view class="wx-flabel">在系列页显示</view>
           <view class="wx-switch {{listed ? 'on' : ''}}" hover-class="none" bindtap="toggleListed" aria-role="switch" aria-checked="{{listed}}">
             <view class="wx-switch-track"></view>
             <view class="wx-switch-knob"></view>
@@ -77,20 +77,20 @@
           <view wx:if="{{!materials.length}}" class="wx-help wx-caption">
             还没有材质。<button class="wx-btn-text" hover-class="wx-press" bindtap="goMaterials">去加一个</button>
           </view>
-          <view wx:else class="wx-help wx-caption">商品页上会标出「可定制」，并列出这些材质。</view>
+          <view wx:else class="wx-help wx-caption">系列页上会标出「可定制」，并列出这些材质。</view>
         </view>
 
         <view wx:if="{{id && !pieceCount}}" class="wx-revoke">
-          <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="remove">删除这个商品</button>
+          <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="remove">删除这个器型</button>
         </view>
-        <view wx:elif="{{id}}" class="wx-help wx-caption wx-remove-note">下面还有 {{pieceCount}} 件作品，这个商品不能删。</view>
+        <view wx:elif="{{id}}" class="wx-help wx-caption wx-remove-note">下面还有 {{pieceCount}} 件作品，这个器型不能删。</view>
       </view>
     </view>
   </view>
 
   <view class="wx-foot">
     <button class="wx-btn wx-btn-primary wx-btn-block {{saving || uploading ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{saving || uploading}}" bindtap="save">
-      <view wx:if="{{saving || uploading}}" class="wx-spinner"></view>{{id ? '保存修改' : '新建商品'}}
+      <view wx:if="{{saving || uploading}}" class="wx-spinner"></view>{{id ? '保存修改' : '新建器型'}}
     </button>
   </view>
 </view>

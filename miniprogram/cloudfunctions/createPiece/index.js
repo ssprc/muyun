@@ -36,7 +36,7 @@ exports.main = async (event) => {
   const images = Array.isArray(event.images) ? event.images.filter(Boolean) : [];
   if (!images.length) return fail("INVALID", "请至少上传一张作品图");
   const { data: series } = await db.collection("series").doc(event.seriesId).get().catch(() => ({ data: null }));
-  if (!series) return fail("INVALID", "请选择商品");
+  if (!series) return fail("INVALID", "请选择器型");
 
   // 旧版本的小程序只传材质名称，也认
   const { data: material } = event.materialId ? await db.collection("materials").doc(event.materialId).get().catch(() => ({ data: null })) : { data: null };

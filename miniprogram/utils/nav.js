@@ -46,7 +46,7 @@ module.exports = {
   // 商家订单详情是订单列表底下的子页，用 navigateTo；买家的 order(id, query) 指向 pages/order/order
   workOrder: (id) => to(`/pages/work/order/order?id=${id}`),
   workNew: (id) => to(`/pages/work/new/new${id ? `?id=${id}` : ""}`),
-  // 商家的目录管理：系列、材质、商品、首页轮播图
+  // 商家的目录管理：系列、材质、器型、首页轮播图
   workFamilies: () => to("/pages/work/families/families"),
   workMaterials: () => to("/pages/work/materials/materials"),
   workProducts: () => to("/pages/work/products/products"),
