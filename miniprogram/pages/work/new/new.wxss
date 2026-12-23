@@ -62,3 +62,8 @@
 .wx-saved-card .wx-h1 { margin-top: 0; }
 .wx-saved-card .wx-small { margin-top: 8px; text-align: left; }
 .wx-saved .wx-help { margin-top: 16px; }
+
+/* 认领中的两个操作：同意认领整宽主按钮，撤销认领是它下面的文字按钮，居中 */
+.wx-revoke { display: flex; flex-direction: column; gap: 8px; }
+.wx-revoke .wx-btn { width: 100%; }
+.wx-revoke .wx-revoke-text { align-self: center; }

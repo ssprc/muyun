@@ -77,6 +77,12 @@ createPage({
     this.applyFilter(e.currentTarget.dataset.key);
   },
 
+  // 包着行内按钮的那层：把点完按钮冒上来的事件截住，行上的 edit 收不到。
+  // 按钮自己不用 catchtap——嵌在可点 view 里的 button catchtap 在 iOS 真机上有收不到事件的先例
+  noop() {
+    console.log("[操作区冒泡截住]");
+  },
+
   edit(e) {
     go.workNew(e.currentTarget.dataset.id);
   },

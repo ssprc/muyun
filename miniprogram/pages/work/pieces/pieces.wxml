@@ -28,15 +28,17 @@
             <!-- 认领中的这一行是认领人：有头像就在名字左边放一个圆头像（可能是云存储 fileID，image 直接用） -->
             <view wx:if="{{item.subText}}" class="{{item.status === 'pendingClaim' ? 'wx-claimer-name' : 'wx-small wx-num'}} {{item.claimerAvatar ? 'wx-claimer' : ''}}"><image wx:if="{{item.claimerAvatar}}" class="wx-claimer-avatar" src="{{item.claimerAvatar}}" mode="aspectFill" />{{item.subText}}</view>
             <view wx:if="{{item.claimAtText}}" class="wx-caption wx-num">{{item.claimAtText}}</view>
-            <!-- 行内的操作按钮：点它不进编辑页。认领中的是两个真正的按钮（主样式 + 描红），竖排、可点区域不小于 44px -->
-            <view wx:if="{{item.actions.length}}" class="wx-row-acts {{item.status === 'pendingClaim' ? 'is-stack' : ''}}">
+            <!-- 行内的操作按钮：点它不进编辑页。真机上 button 的 catchtap 嵌在可点的 view 里会收不到事件（iOS），
+                 所以按钮用 bindtap 正常冒泡，外面这层 catchtap="noop" 把事件截住，行上的 edit 就收不到 -->
+            <view wx:if="{{item.actions.length}}" class="wx-row-acts {{item.status === 'pendingClaim' ? 'is-stack' : ''}}" catchtap="noop">
               <button
                 wx:for="{{item.actions}}"
                 wx:for-item="act"
                 wx:key="key"
                 class="{{act.primary ? 'wx-btn wx-btn-primary wx-act-btn' : act.danger ? 'wx-btn wx-act-btn wx-act-danger' : 'wx-btn-text wx-act-text'}}"
                 hover-class="wx-press"
-                catchtap="run"
+                hover-stop-propagation
+                bindtap="run"
                 data-id="{{item._id}}"
                 data-act="{{act.key}}"
               >{{act.label}}</button>

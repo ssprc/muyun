@@ -175,8 +175,10 @@
             </block>
           </view>
 
+          <!-- 认领中的两个操作。「同意认领」是第二条通道：万一列表里的行内按钮点不到，点整行进编辑页也能完成 -->
           <view wx:if="{{canRevoke}}" class="wx-revoke">
-            <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="revoke">{{revokeAsk.title || '撤销认领'}}</button>
+            <button wx:if="{{canAgree}}" class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="agree">同意认领</button>
+            <button class="wx-btn-text wx-danger-text wx-revoke-text" hover-class="wx-press" bindtap="revoke">{{revokeAsk.title || '撤销认领'}}</button>
           </view>
         </view>
       </block>

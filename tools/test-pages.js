@@ -834,7 +834,8 @@ const restartApi = () => {
       e.onLoad({ id: target._id });
       e.onShow();
       await until(() => e.data.id === target._id);
-      assert.deepStrictEqual(e.data.claimInfo, { name: prevName, avatar: state().user.avatarUrl, timeText }, "编辑页 data 里有认领人");
+      assert.deepStrictEqual(e.data.claimInfo, { no: target.no, name: prevName, avatar: state().user.avatarUrl, timeText }, "编辑页 data 里有认领人");
+      assert.strictEqual(e.data.canAgree, true, "认领中的作品在编辑页有「同意认领」");
       assert.deepStrictEqual([e.data.canRevoke, e.data.revokeAsk.title], [true, "撤销认领"]);
       // 再录一件：认领人清掉
       e.again();
@@ -871,6 +872,38 @@ const restartApi = () => {
       // 还原成在售、昵称放回去，不影响后面的用例
       await api.call("claimAdmin", { action: "revoke", id: target._id }).catch(() => {});
       state().user.nickName = prevName;
+    }
+  });
+
+  await test("商家 · 编辑页：认领中的作品能「同意认领」——弹窗、处理中、入藏、回列表；入藏后按钮消失", async () => {
+    const target = state().pieces.find((x) => !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0);
+    await api.call("claimPiece", { pieceId: target._id });
+    try {
+      const p = load("pages/work/new/new.js");
+      p.onLoad({ id: target._id });
+      p.onShow();
+      await until(() => p.data.id === target._id && p.data.claimInfo);
+      assert.deepStrictEqual([p.data.canAgree, p.data.canRevoke], [true, true]);
+      const before = calls.length;
+      p.agree();
+      await until(() => pieceOf(target.no).owner === "local-user", 4000);
+      await sleep(200);
+      const modal = calls.slice(before).find((c) => c.name === "showModal");
+      assert.deepStrictEqual([modal.arg.title, modal.arg.confirmText, modal.arg.content.includes(`No. ${target.no}`)], ["同意认领", "同意认领", true], "弹窗和作品管理里同一套文案");
+      assert.ok(calls.slice(before).some((c) => c.name === "showLoading"), "处理中整屏 loading");
+      const toasts = calls.slice(before).filter((c) => c.name === "showToast").map((c) => c.arg.title);
+      assert.deepStrictEqual(toasts, ["已同意，作品已入藏"]);
+      assert.deepStrictEqual([pieceOf(target.no).owner, pieceOf(target.no).claimer], ["local-user", ""], "认领人成为主人，认领中清空");
+      assert.ok(calls.slice(before).some((c) => c.name === "redirectTo"), "回作品列表");
+      // 已入藏以后再进编辑页：没有同意按钮，撤销变成「撤销入藏」
+      const again = load("pages/work/new/new.js");
+      again.onLoad({ id: target._id });
+      again.onShow();
+      await until(() => again.data.id === target._id);
+      assert.deepStrictEqual([again.data.canAgree, again.data.canRevoke, again.data.revokeAsk.title], [false, true, "撤销入藏"]);
+    } finally {
+      // 撤销入藏，还原成在售
+      await api.call("claimAdmin", { action: "revoke", id: target._id }).catch(() => {});
     }
   });
 

@@ -63,7 +63,9 @@ createPage({
     saving: false,
     saved: null,
     canRevoke: false,
-    // 认领中的档案：认领人 { name, avatar, timeText }，撤销认领之前先对一下人；其它状态是 null
+    // 认领中且有人认领：编辑页给一个整宽的「同意认领」，是列表行内按钮之外的第二条通道
+    canAgree: false,
+    // 认领中的档案：认领人 { no, name, avatar, timeText }，撤销认领之前先对一下人；其它状态是 null
     claimInfo: null,
     aiBusy: false,
   },
@@ -143,10 +145,11 @@ createPage({
           featured: !!piece.featured,
           // 认领中的可以撤销认领，已入藏的可以撤销入藏（买家退货、认错了人）
           canRevoke: piece.status === "claimed" || piece.status === "pendingClaim",
+          canAgree: piece.status === "pendingClaim" && !!piece.claimer,
           // 认领人：昵称没设就写「未设昵称 · openid 后 4 位」，方便在聊天里对上
           claimInfo:
             piece.status === "pendingClaim" && piece.claimer
-              ? { name: piece.claimerName || `未设昵称 · ${piece.claimer.slice(-4)}`, avatar: piece.claimerAvatar || "", timeText: mdTime(piece.claimAt) }
+              ? { no: piece.no, name: piece.claimerName || `未设昵称 · ${piece.claimer.slice(-4)}`, avatar: piece.claimerAvatar || "", timeText: mdTime(piece.claimAt) }
               : null,
           revokeAsk:
             piece.status === "pendingClaim"
@@ -390,6 +393,7 @@ createPage({
         editingStory: false,
         saved: null,
         canRevoke: false,
+        canAgree: false,
         claimInfo: null,
         aiBusy: false,
       },
@@ -423,6 +427,45 @@ createPage({
 
   goMaterials() {
     go.workMaterials();
+  },
+
+  // 同意认领：和作品管理里同一个流程（弹窗 → 处理中 → claimAdmin confirm → 提示 → 回列表刷新）。
+  // 这是第二条通道：万一列表里的行内按钮在真机上点不到，点整行进编辑页也能完成
+  agree() {
+    const info = this.data.claimInfo || {};
+    const ask = {
+      title: "同意认领",
+      content: `同意 No. ${info.no || ""} 的认领？同意后作品入藏到「${info.name || ""}」名下，公开显示「已入藏」，不能再改。`,
+      done: "已同意，作品已入藏",
+    };
+    wx.showModal({
+      title: ask.title,
+      content: ask.content,
+      confirmText: "同意认领",
+      success: async (res) => {
+        if (!res.confirm || this.agreeBusy) return;
+        this.agreeBusy = true;
+        wx.showLoading({ title: "处理中", mask: true });
+        let msg = "";
+        let failed = false;
+        try {
+          await call("claimAdmin", { action: "confirm", id: this.id });
+          msg = ask.done;
+        } catch (e) {
+          failed = true;
+          msg = (e && e.message) || "操作没有成功";
+        } finally {
+          wx.hideLoading();
+          this.agreeBusy = false;
+        }
+        // hideLoading 之后再提示，免得 loading 和 toast 互相顶掉
+        if (failed) wx.showToast({ title: msg, icon: "none", duration: 2500 });
+        else {
+          toast(msg);
+          this.goList();
+        }
+      },
+    });
   },
 
   // 认领中了或入藏错了：撤销认领回到在售，撤销入藏移出主人的展馆
