@@ -48,7 +48,8 @@
           <view wx:if="{{piece.status === 'sale'}}" class="wx-state sale">在售，仅此一件</view>
           <view wx:elif="{{piece.status === 'pendingClaim'}}" class="wx-state">已认领</view>
           <view wx:elif="{{piece.status === 'sold'}}" class="wx-state">已售出</view>
-          <view wx:else class="wx-state claimed"><wicon name="seal" size="14" />已入藏，{{piece.claimedAt}}</view>
+          <!-- 已入藏的展签：「藏家署名 · 入藏日期」。主人没设昵称就只写日期 -->
+          <view wx:else class="wx-state claimed"><wicon name="seal" size="14" />{{piece.ownerName ? piece.ownerName + ' 藏 · ' + piece.claimedAt : '已入藏，' + piece.claimedAt}}</view>
           <view class="wx-lead">{{piece.highlight}}</view>
           <view wx:if="{{piece.status === 'sale'}}" class="wx-price wx-price-lg">¥{{priceText}}</view>
           <view class="wx-spec">
@@ -109,8 +110,8 @@
         <view class="wx-sheet-head"><view class="wx-h2">认领这件作品</view></view>
         <view class="wx-p">认领后这件作品将为您保留，其他人无法再认领。商家会与您联系完成购买。认领不是付款。</view>
         <view class="wx-field">
-          <view class="wx-flabel">署名（可不填）</view>
-          <input class="wx-input" placeholder="展馆里显示的名字，不填用微信昵称" maxlength="20" value="{{claimName}}" bindinput="onClaimName" />
+          <view class="wx-flabel">署名</view>
+          <input class="wx-input" placeholder="商家靠这个名字对上你，也会作为你展馆的名字（可不填）" maxlength="20" value="{{claimName}}" bindinput="onClaimName" />
         </view>
         <button class="wx-btn wx-btn-primary {{claiming ? 'is-disabled' : ''}}" hover-class="wx-hover" disabled="{{claiming}}" bindtap="confirmClaim">{{claiming ? '正在认领' : '确认认领'}}</button>
         <button class="wx-btn-text wx-sheet-quiet" hover-class="wx-press" bindtap="closeSheet">再想想</button>

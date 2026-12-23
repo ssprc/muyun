@@ -53,7 +53,8 @@ createPage({
     if (p.status === "sale" || p.status === "hidden") actions.push({ key: "markSold", label: "标记已售" });
     if (p.soldAt) actions.push({ key: "unmarkSold", label: "撤销已售" });
     if (p.status === "pendingClaim") {
-      actions.push({ key: "confirm", label: "确认入藏" }, { key: "revoke", label: "撤销认领", danger: true });
+      // 认领中的两个操作是真正的按钮：确认入藏主样式、撤销认领描红
+      actions.push({ key: "confirm", label: "确认入藏", primary: true }, { key: "revoke", label: "撤销认领", danger: true });
     }
     const subText =
       p.status === "sale" ? `¥${fmt.yuan(p.priceFen)}` : p.status === "pendingClaim" ? claimerText : p.status === "sold" && p.soldAt ? `售出 ${p.soldAt}` : p.status === "claimed" ? `入藏 ${p.claimedAt}` : "";

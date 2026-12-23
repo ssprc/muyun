@@ -472,8 +472,9 @@ function execute(name, data = {}) {
       const same = state.pieces.filter((x) => x.seriesId === p.seriesId && x._id !== p._id && statusOf(x) !== "hidden").slice(0, 4);
       return {
         ok: true,
-        // 演示模式下当前用户就是认领人本人，认领人的 openid 和时间照云端的规矩回给他自己
-        piece: { ...publicPiece(p, state), claimer: p.claimer || "", claimAt: p.claimAt || "" },
+        // 演示模式下当前用户就是认领人本人，认领人的 openid 和时间照云端的规矩回给他自己；
+        // 已入藏的带藏家署名（主人的昵称，演示模式里就是当前用户）
+        piece: { ...publicPiece(p, state), claimer: p.claimer || "", claimAt: p.claimAt || "", ownerName: p.owner ? state.user.nickName || "" : "" },
         favorited: state.favorites.includes(p._id),
         sameSeries: same.map((x) => publicPiece(x, state)),
       };

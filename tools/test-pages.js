@@ -1569,11 +1569,12 @@ const restartApi = () => {
     await until(() => again.data.piece);
     assert.deepStrictEqual([again.data.piece.status, again.data.piece.myClaim], ["pendingClaim", true]);
     assert.strictEqual(again.data.note, "这件作品已为您保留。商家确认后，它会入藏到你的展馆。");
-    // 展馆顶部有「认领中」，卡片角标是「已认领」；确认之前不算正式藏品
+    // 展馆顶部有「认领中」：认领人本人看到的卡片标签是「待商家确认」（外人看到的是「已认领」）；确认之前不算正式藏品
     const g = load("pages/pavilion/pavilion.js");
     g.onShow();
     await until(() => g.data.claiming.length === 1);
-    assert.deepStrictEqual([g.data.claiming[0].no, g.data.claiming[0].tail], [target.no, "已认领"]);
+    assert.deepStrictEqual([g.data.claiming[0].no, g.data.claiming[0].tail], [target.no, "待商家确认"]);
+    assert.strictEqual(g.data.ownerName, "阿相", "展馆标题用昵称：「阿相 的展馆」");
     assert.ok(!g.data.pieces.some((x) => x.no === target.no));
     // 认领成功页：via=claim 是「已为您保留」
     const ok = load("pages/claimed/claimed.js");

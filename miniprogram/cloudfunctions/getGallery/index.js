@@ -16,10 +16,10 @@ exports.main = async () => {
   series.forEach((s) => {
     names[s._id] = s.name;
   });
-  // 买家视角不返回认领码、主人、订单号
+  // 买家视角不返回认领码、主人、订单号、认领人 openid。myClaim 给卡片用：自己认领的显示「待商家确认」
   const view = (p) => {
     const { claimCode, owner, orderId, claimer, claimAt, ...pub } = p;
-    return { ...pub, image: (p.images && p.images[0]) || "", seriesName: names[p.seriesId] || "", status: statusOf(p), mine: true };
+    return { ...pub, image: (p.images && p.images[0]) || "", seriesName: names[p.seriesId] || "", status: statusOf(p), mine: true, myClaim: claimer === OPENID };
   };
   return { ok: true, pieces: data.map(view), claiming: claiming.map(view) };
 };

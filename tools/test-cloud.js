@@ -586,6 +586,7 @@ const DAY = 24 * 3600 * 1000;
     as(w.sdk, "o-buyer");
     const { claiming } = await w.call("getGallery");
     assert.deepStrictEqual(claiming.map((p) => p.no), ["0007"]);
+    assert.strictEqual(claiming[0].myClaim, true, "认领人自己的视角带 myClaim，卡片显示「待商家确认」");
     noLeak(claiming[0], "getGallery 认领中");
     const mine = await w.call("getPiece", { id: "p-0007" });
     assert.deepStrictEqual([mine.piece.myClaim, mine.piece.claimer], [true, "o-buyer"]);
@@ -671,11 +672,21 @@ const DAY = 24 * 3600 * 1000;
     assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0008" }, LIMIT)).ok, true, "撤销认领后名额释放");
   });
 
-  await test("署名：认领时填了就存成认领人的昵称；没填不动", async () => {
+  await test("署名：认领时填了就存成认领人的昵称；没填不动；入藏后详情展签带藏家署名", async () => {
     const w = world();
     await w.call("claimPiece", { pieceId: "p-0007", name: "晚舟" });
     const row = (await w.call("listPieces", {}, ADMIN)).pieces.find((p) => p.no === "0007");
     assert.strictEqual(row.claimerName, "晚舟", "没有档案的用户，认领时顺手建了一条");
+    // 确认入藏以后，详情的展签带「藏家署名 · 入藏日期」：署名公开可见，不带微信身份
+    await w.call("claimAdmin", { action: "confirm", id: "p-0007" }, ADMIN);
+    const mine = await w.call("getPiece", { id: "p-0007" });
+    assert.deepStrictEqual([mine.piece.status, mine.piece.ownerName, mine.piece.claimedAt > ""], ["claimed", "晚舟", true]);
+    noLeak(mine.piece, "getPiece（已入藏）");
+    as(w.sdk, "o-buyer2");
+    const others = await w.call("getPiece", { id: "p-0007" });
+    assert.deepStrictEqual([others.piece.ownerName, "claimer" in others.piece], ["晚舟", false], "别人也看得到署名，看不到认领人 openid");
+    as(w.sdk, "o-buyer");
+    // 撤销入藏再认领：不填署名不改昵称
     await w.call("claimAdmin", { action: "revoke", id: "p-0007" }, ADMIN);
     await w.call("claimPiece", { pieceId: "p-0007" });
     const again = (await w.call("listPieces", {}, ADMIN)).pieces.find((p) => p.no === "0007");

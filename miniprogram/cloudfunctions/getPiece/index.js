@@ -32,6 +32,11 @@ exports.main = async (event) => {
     piece.claimAt = p.claimAt || "";
   }
   if (isAdmin) piece.claimCode = p.claimCode;
+  // 已入藏的展签带「藏家署名 · 入藏日期」：署名是主人的昵称，公开可见，不带微信身份。主人没设昵称就是空串
+  if (p.owner) {
+    const { data: ownerDoc } = await db.collection("users").doc(p.owner).field({ nickName: true }).get().catch(() => ({ data: null }));
+    piece.ownerName = (ownerDoc && ownerDoc.nickName) || "";
+  }
 
   // 同款的其他单件里不摆下架的。多取几件再筛，免得下架的把名额占了
   return {

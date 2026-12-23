@@ -6,13 +6,15 @@ const go = require("../../utils/nav");
 const { decorate } = require("../../utils/piece");
 
 createPage({
-  data: { loading: true, pieces: [], claiming: [], showCodeClaim: SHOW_CODE_CLAIM },
+  data: { loading: true, pieces: [], claiming: [], showCodeClaim: SHOW_CODE_CLAIM, ownerName: "" },
 
   onShow() {
     this.load();
   },
 
   async load() {
+    // 标题用昵称：「某某 的展馆」，没设昵称就是「我的展馆」。读不到不阻塞页面
+    this.read("getUser", {}, ({ user }) => this.setData({ ownerName: (user && user.nickName) || "" })).catch(() => {});
     try {
       await this.read("getGallery", {}, ({ pieces, claiming }) =>
         this.setData({ loading: false, pieces: decorate(pieces), claiming: decorate(claiming || []) })
