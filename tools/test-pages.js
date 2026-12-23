@@ -787,10 +787,10 @@ const restartApi = () => {
     assert.strictEqual(row.seriesName, "龟背竹杯垫");
     assert.strictEqual(row.statusText, "在售");
     assert.strictEqual(row.subText, "¥148");
-    assert.deepStrictEqual(row.actions.map((a) => a.key), ["markSold"], "在售的可以标记已售");
+    assert.strictEqual(row.hint, "", "列表只做总览：在售的行没有按钮也没有提示，操作在编辑页");
     assert.strictEqual(row.traceCode, "BJ-DHS-261120-01");
     const claimedRow = p.data.list.find((x) => x.no === "0007");
-    assert.deepStrictEqual([claimedRow.statusText, claimedRow.subText.slice(0, 2), claimedRow.actions], ["已入藏", "入藏", []], "已入藏的写入藏日期，没有行内操作");
+    assert.deepStrictEqual([claimedRow.statusText, claimedRow.subText.slice(0, 2), claimedRow.hint], ["已入藏", "入藏", ""], "已入藏的写入藏日期，没有提示");
     // 筛选：只看在售的
     p.setFilter(ev({ key: "sale" }));
     assert.deepStrictEqual(p.data.list.map((x) => x.no), ["0008"]);
@@ -798,7 +798,7 @@ const restartApi = () => {
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
   });
 
-  await test("商家 · 作品管理：认领中的行带认领人和时间；编辑页也显示认领人；连点只做一次", async () => {
+  await test("商家 · 作品管理：认领中的行带认领人和时间，提示「点这一行处理」；编辑页撤销认领连点只做一次", async () => {
     // 挑一件在售的，以当前用户的身份认领
     const target = state().pieces.find((x) => !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0);
     await api.call("claimPiece", { pieceId: target._id });
@@ -818,8 +818,7 @@ const restartApi = () => {
       assert.strictEqual(row._id, target._id);
       assert.deepStrictEqual([row.statusText, row.claimerText, row.claimAtText], ["认领中，待确认", prevName, timeText], "状态、认领人、认领时间各一行");
       assert.strictEqual(row.claimerAvatar, state().user.avatarUrl, "头像跟着 listPieces 带回来");
-      assert.deepStrictEqual(row.actions.map((a) => a.key), ["confirm", "revoke"], "认领中的操作是同意认领、撤销认领");
-      assert.deepStrictEqual(row.actions.map((a) => a.label), ["同意认领", "撤销认领"], "按钮文案：认领人同意入藏叫「同意认领」，是 owner 定的词");
+      assert.strictEqual(row.hint, "点这一行处理 ›", "认领中的行提示去编辑页处理（行里不放按钮，部分真机上点不到）");
       assert.strictEqual(row.subText, prevName, "认领人那一行还是 subText，头像在它左边");
       // 切到全部再切回来，页签计数跟着变
       p.setFilter(ev({ key: "all" }));
@@ -853,15 +852,18 @@ const restartApi = () => {
       assert.strictEqual(e2.data.claimInfo.name, "未设昵称 · user");
       state().user.nickName = prevName;
 
-      // 连点两下撤销认领：只做一次，只 toast 一次（在途守卫）
-      row = p.data.list[0];
+      // 编辑页撤销认领：红色弹窗 → 处理中 → 回到在售 → 回列表。连点两下只做一次，只 toast 一次（在途守卫）
       const before = calls.length;
-      p.act(row, "revoke", "已撤销");
-      p.act(row, "revoke", "已撤销");
-      await until(() => !p.actBusy && p.data.list.length === 0, 4000);
+      e2.revoke();
+      e2.revoke();
+      await until(() => !e2.actBusy && !pieceOf(target.no).claimer, 4000);
       await sleep(200);
+      const modal = calls.slice(before).find((c) => c.name === "showModal");
+      assert.deepStrictEqual([modal.arg.title, modal.arg.confirmText, modal.arg.confirmColor], ["撤销认领", "撤销认领", "#B3261E"], "撤销是红色弹窗");
+      assert.ok(calls.slice(before).some((c) => c.name === "showLoading"), "处理中整屏 loading");
       const toasts = calls.slice(before).filter((c) => c.name === "showToast").map((c) => c.arg.title);
       assert.deepStrictEqual(toasts, ["已撤销"], "连点只做一次，不会先成功再失败地各 toast 一次");
+      assert.ok(calls.slice(before).some((c) => c.name === "redirectTo"), "回作品列表");
       assert.deepStrictEqual([pieceOf(target.no).claimer, pieceOf(target.no).claimAt], ["", ""], "撤销后回到在售");
       // 撤销以后编辑页重新读，认领人没了
       e2.ready = false;
@@ -889,7 +891,7 @@ const restartApi = () => {
       await until(() => pieceOf(target.no).owner === "local-user", 4000);
       await sleep(200);
       const modal = calls.slice(before).find((c) => c.name === "showModal");
-      assert.deepStrictEqual([modal.arg.title, modal.arg.confirmText, modal.arg.content.includes(`No. ${target.no}`)], ["同意认领", "同意认领", true], "弹窗和作品管理里同一套文案");
+      assert.deepStrictEqual([modal.arg.title, modal.arg.confirmText, modal.arg.content.includes(`No. ${target.no}`)], ["同意认领", "同意认领", true], "弹窗文案：同意认领，带编号");
       assert.ok(calls.slice(before).some((c) => c.name === "showLoading"), "处理中整屏 loading");
       const toasts = calls.slice(before).filter((c) => c.name === "showToast").map((c) => c.arg.title);
       assert.deepStrictEqual(toasts, ["已同意，作品已入藏"]);
@@ -904,6 +906,39 @@ const restartApi = () => {
     } finally {
       // 撤销入藏，还原成在售
       await api.call("claimAdmin", { action: "revoke", id: target._id }).catch(() => {});
+    }
+  });
+
+  await test("商家 · 编辑页：在售的「标记已售」、标记过的「撤销已售」——不弹窗、处理中、回列表；按钮跟着状态换", async () => {
+    const target = state().pieces.find((x) => !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0);
+    try {
+      const p = load("pages/work/new/new.js");
+      p.onLoad({ id: target._id });
+      p.onShow();
+      await until(() => p.data.id === target._id);
+      assert.deepStrictEqual([p.data.canMarkSold, p.data.canUnmarkSold, p.data.canAgree, p.data.canRevoke], [true, false, false, false], "在售的只有「标记已售」");
+      const before = calls.length;
+      p.markSold();
+      await until(() => pieceOf(target.no).soldAt, 4000);
+      await sleep(200);
+      assert.ok(!calls.slice(before).some((c) => c.name === "showModal"), "标记已售随时能撤，不弹窗");
+      assert.ok(calls.slice(before).some((c) => c.name === "showLoading"), "处理中整屏 loading");
+      assert.deepStrictEqual(calls.slice(before).filter((c) => c.name === "showToast").map((c) => c.arg.title), ["已标记已售"]);
+      assert.ok(calls.slice(before).some((c) => c.name === "redirectTo"), "回作品列表");
+      // 标记过已售的再进编辑页：「标记已售」换成「撤销已售」
+      const again = load("pages/work/new/new.js");
+      again.onLoad({ id: target._id });
+      again.onShow();
+      await until(() => again.data.id === target._id);
+      assert.deepStrictEqual([again.data.canMarkSold, again.data.canUnmarkSold, again.data.canAgree, again.data.canRevoke], [false, true, false, false], "已售的只有「撤销已售」");
+      const before2 = calls.length;
+      again.unmarkSold();
+      await until(() => !again.actBusy && !pieceOf(target.no).soldAt, 4000);
+      await sleep(200);
+      assert.deepStrictEqual(calls.slice(before2).filter((c) => c.name === "showToast").map((c) => c.arg.title), ["已撤销已售"]);
+      assert.ok(calls.slice(before2).some((c) => c.name === "redirectTo"), "回作品列表");
+    } finally {
+      await api.call("claimAdmin", { action: "unmarkSold", id: target._id }).catch(() => {});
     }
   });
 

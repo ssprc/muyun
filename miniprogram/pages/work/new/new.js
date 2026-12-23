@@ -63,8 +63,11 @@ createPage({
     saving: false,
     saved: null,
     canRevoke: false,
-    // 认领中且有人认领：编辑页给一个整宽的「同意认领」，是列表行内按钮之外的第二条通道
+    // 认领中且有人认领：整宽的「同意认领」
     canAgree: false,
+    // 在售 / 已下架且没标记过：「标记已售」；标记过的：「撤销已售」
+    canMarkSold: false,
+    canUnmarkSold: false,
     // 认领中的档案：认领人 { no, name, avatar, timeText }，撤销认领之前先对一下人；其它状态是 null
     claimInfo: null,
     aiBusy: false,
@@ -143,9 +146,12 @@ createPage({
           traceAuto: !piece.traceCode,
           onSale: !!piece.onSale,
           featured: !!piece.featured,
-          // 认领中的可以撤销认领，已入藏的可以撤销入藏（买家退货、认错了人）
+          // 商家的操作都在这一页（列表只做总览）：认领中的可以同意认领、撤销认领；已入藏的可以撤销入藏（买家退货、认错了人）；
+          // 在售 / 已下架的可以标记已售，标记过的可以撤销已售
           canRevoke: piece.status === "claimed" || piece.status === "pendingClaim",
           canAgree: piece.status === "pendingClaim" && !!piece.claimer,
+          canMarkSold: piece.status === "sale" || piece.status === "hidden",
+          canUnmarkSold: !!piece.soldAt,
           // 认领人：昵称没设就写「未设昵称 · openid 后 4 位」，方便在聊天里对上
           claimInfo:
             piece.status === "pendingClaim" && piece.claimer
@@ -394,6 +400,8 @@ createPage({
         saved: null,
         canRevoke: false,
         canAgree: false,
+        canMarkSold: false,
+        canUnmarkSold: false,
         claimInfo: null,
         aiBusy: false,
       },
@@ -429,46 +437,48 @@ createPage({
     go.workMaterials();
   },
 
-  // 同意认领：和作品管理里同一个流程（弹窗 → 处理中 → claimAdmin confirm → 提示 → 回列表刷新）。
-  // 这是第二条通道：万一列表里的行内按钮在真机上点不到，点整行进编辑页也能完成
+  // 商家操作共用的一段：整屏「处理中」→ claimAdmin → 提示 → 回作品列表（底下是商家根页就直接返回，它 onShow 会重拉）。
+  // 在途守卫：连点两下只做一次，不会先成功再失败地各 toast 一次。
+  // 调云函数期间整屏 loading：云函数冷启动第一次要两秒多，真机网络稍差就会超时，不遮界面就像点了没反应。
+  // 失败的提示停 2.5 秒并带上原因，一闪而过等于没说
+  async runAction(action, doneText) {
+    if (this.actBusy) return;
+    this.actBusy = true;
+    wx.showLoading({ title: "处理中", mask: true });
+    let msg = "";
+    let failed = false;
+    try {
+      await call("claimAdmin", { action, id: this.id });
+      msg = doneText;
+    } catch (e) {
+      failed = true;
+      msg = (e && e.message) || "操作没有成功";
+    } finally {
+      wx.hideLoading();
+      this.actBusy = false;
+    }
+    // hideLoading 之后再提示：loading 和 toast 共用一层，谁后出谁顶掉谁
+    if (failed) wx.showToast({ title: msg, icon: "none", duration: 2500 });
+    else {
+      toast(msg);
+      this.goList();
+    }
+  },
+
+  // 同意认领：弹窗对一下人和编号，确认后入藏
   agree() {
     const info = this.data.claimInfo || {};
-    const ask = {
+    wx.showModal({
       title: "同意认领",
       content: `同意 No. ${info.no || ""} 的认领？同意后作品入藏到「${info.name || ""}」名下，公开显示「已入藏」，不能再改。`,
-      done: "已同意，作品已入藏",
-    };
-    wx.showModal({
-      title: ask.title,
-      content: ask.content,
       confirmText: "同意认领",
-      success: async (res) => {
-        if (!res.confirm || this.agreeBusy) return;
-        this.agreeBusy = true;
-        wx.showLoading({ title: "处理中", mask: true });
-        let msg = "";
-        let failed = false;
-        try {
-          await call("claimAdmin", { action: "confirm", id: this.id });
-          msg = ask.done;
-        } catch (e) {
-          failed = true;
-          msg = (e && e.message) || "操作没有成功";
-        } finally {
-          wx.hideLoading();
-          this.agreeBusy = false;
-        }
-        // hideLoading 之后再提示，免得 loading 和 toast 互相顶掉
-        if (failed) wx.showToast({ title: msg, icon: "none", duration: 2500 });
-        else {
-          toast(msg);
-          this.goList();
-        }
+      success: (res) => {
+        if (res.confirm) this.runAction("confirm", "已同意，作品已入藏");
       },
     });
   },
 
-  // 认领中了或入藏错了：撤销认领回到在售，撤销入藏移出主人的展馆
+  // 认领中撤销认领回到在售；已入藏的撤销入藏，移出主人的展馆（买家退货、认错了人）。红色弹窗
   revoke() {
     const ask = this.data.revokeAsk || { title: "撤销认领", content: "", ok: "撤销认领" };
     wx.showModal({
@@ -476,17 +486,18 @@ createPage({
       content: ask.content,
       confirmText: ask.ok,
       confirmColor: "#B3261E",
-      success: async (res) => {
-        if (!res.confirm) return;
-        try {
-          await call("claimAdmin", { action: "revoke", id: this.id });
-          toast("已撤销");
-          this.ready = false;
-          this.load();
-        } catch (e) {
-          toast((e && e.message) || "撤销失败");
-        }
+      success: (res) => {
+        if (res.confirm) this.runAction("revoke", "已撤销");
       },
     });
+  },
+
+  // 线下直接卖掉的：标记已售，公开显示「已售出」。随时能撤，不弹窗
+  markSold() {
+    this.runAction("markSold", "已标记已售");
+  },
+
+  unmarkSold() {
+    this.runAction("unmarkSold", "已撤销已售");
   },
 });

@@ -1,7 +1,8 @@
 // 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。商家模式的一个根页，底栏是 workbar 组件；
 // 目录管理（系列、商品、材质）的入口在「更多」，新建档案是底栏中间的加号。
 // 状态筛选可以带进来（工作台的「待确认认领」点过来就是 pendingClaim）。
-// 每行的操作：在售的可以「标记已售」；已售的可以「撤销已售」；认领中的显示认领人（头像 + 昵称）和认领时间，可以「确认入藏」「撤销认领」。
+// 列表只做总览，不放操作按钮：行内嵌着的 button 在 owner 的机型上点不到（catchtap、bindtap 都试过）。
+// 商家操作（同意认领、撤销认领、标记已售、撤销已售、撤销入藏）全在编辑页，点一行进去。认领中的行显示认领人（头像 + 昵称）和认领时间，底下提示「点这一行处理」。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -46,20 +47,15 @@ createPage({
     }
   },
 
-  // 右边一列：状态，加一行小字（在售写价格，已售写售出日期，认领中写认领人），认领中再单独一行认领时间，最后是操作
+  // 右边一列：状态，加一行小字（在售写价格，已售写售出日期，认领中写认领人），认领中再单独一行认领时间，最后提示去编辑页处理
   decorate(p) {
     const claimerText = p.claimer ? p.claimerName || `未设昵称 · ${p.claimer.slice(-4)}` : "";
-    const actions = [];
-    if (p.status === "sale" || p.status === "hidden") actions.push({ key: "markSold", label: "标记已售" });
-    if (p.soldAt) actions.push({ key: "unmarkSold", label: "撤销已售" });
-    if (p.status === "pendingClaim") {
-      // 认领中的两个操作是真正的按钮：同意认领主样式、撤销认领描红
-      actions.push({ key: "confirm", label: "同意认领", primary: true }, { key: "revoke", label: "撤销认领", danger: true });
-    }
     const subText =
       p.status === "sale" ? `¥${fmt.yuan(p.priceFen)}` : p.status === "pendingClaim" ? claimerText : p.status === "sold" && p.soldAt ? `售出 ${p.soldAt}` : p.status === "claimed" ? `入藏 ${p.claimedAt}` : "";
     const claimAtText = p.status === "pendingClaim" ? mdTime(p.claimAt) : "";
-    return Object.assign({}, p, { statusText: STATE_TEXT[p.status] || p.status, claimerText, claimAtText, subText, actions });
+    // 只有认领中的行提示「点这一行处理」：它是等着商家动手的状态。其它状态点进去也能操作，但不用催
+    const hint = p.status === "pendingClaim" ? "点这一行处理 ›" : "";
+    return Object.assign({}, p, { statusText: STATE_TEXT[p.status] || p.status, claimerText, claimAtText, subText, hint });
   },
 
   applyFilter(filter) {
@@ -77,78 +73,7 @@ createPage({
     this.applyFilter(e.currentTarget.dataset.key);
   },
 
-  // 包着行内按钮的那层：把点完按钮冒上来的事件截住，行上的 edit 收不到。
-  // 按钮自己不用 catchtap——嵌在可点 view 里的 button catchtap 在 iOS 真机上有收不到事件的先例
-  noop() {
-    console.log("[操作区冒泡截住]");
-  },
-
   edit(e) {
     go.workNew(e.currentTarget.dataset.id);
-  },
-
-  // 行内的操作按钮。标记/撤销已售直接做；同意认领和撤销认领先问一句
-  run(e) {
-    const { id, act } = e.currentTarget.dataset;
-    // 真机开 vConsole 时能看到点击有没有进来
-    console.log("[认领操作]", act, id);
-    const piece = (this.all || []).find((p) => p._id === id);
-    if (!piece) return;
-    if (act === "markSold" || act === "unmarkSold") {
-      this.act(piece, act, act === "markSold" ? "已标记已售" : "已撤销已售");
-      return;
-    }
-    const asks = {
-      confirm: {
-        title: "同意认领",
-        content: `同意 No. ${piece.no} 的认领？同意后作品入藏到「${piece.claimerText}」名下，公开显示「已入藏」，不能再改。`,
-        ok: "同意认领",
-        done: "已同意，作品已入藏",
-      },
-      revoke: {
-        title: "撤销认领",
-        content: `撤销 No. ${piece.no} 的认领？作品回到在售，认领人那边「认领中」会消失。`,
-        ok: "撤销认领",
-        done: "已撤销",
-        danger: true,
-      },
-    };
-    const ask = asks[act];
-    if (!ask) return;
-    wx.showModal({
-      title: ask.title,
-      content: ask.content,
-      confirmText: ask.ok,
-      confirmColor: ask.danger ? "#B3261E" : undefined,
-      success: async (res) => {
-        if (!res.confirm) return;
-        this.act(piece, act, ask.done);
-      },
-    });
-  },
-
-  // 在途守卫：连点两下「标记已售」，第二下会先成功再失败地各 toast 一次。列表刷回来之前都算忙。
-  // 调云函数期间整屏「处理中」：云函数冷启动第一次要两秒多，真机网络稍差就会超时，不遮界面就像点了没反应。
-  // 失败的提示停 2.5 秒并带上原因，一闪而过等于没说
-  async act(piece, action, doneText) {
-    if (this.actBusy) return;
-    this.actBusy = true;
-    wx.showLoading({ title: "处理中", mask: true });
-    let msg = "";
-    let failed = false;
-    try {
-      await call("claimAdmin", { action, id: piece._id });
-      await this.load();
-      msg = doneText;
-    } catch (e) {
-      failed = true;
-      msg = (e && e.message) || "操作没有成功";
-    } finally {
-      wx.hideLoading();
-      this.actBusy = false;
-    }
-    // hideLoading 之后再提示：loading 和 toast 共用一层，谁后出谁顶掉谁
-    if (failed) wx.showToast({ title: msg, icon: "none", duration: 2500 });
-    else toast(msg);
   },
 });
