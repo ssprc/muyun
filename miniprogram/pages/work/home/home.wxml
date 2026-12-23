@@ -24,24 +24,30 @@
         </view>
       </view>
 
-      <!-- 作品概况：点进去是作品页 -->
+      <!-- 作品概况：四个数字格各进作品页的对应筛选 -->
       <view wx:if="{{loaded}}" class="wx-stats" aria-label="作品概况">
-        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" aria-role="button" aria-label="在售 {{pieceCounts.sale}} 件">
+        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" data-filter="sale" aria-role="button" aria-label="在售 {{pieceCounts.sale}} 件">
           <view class="wx-stat-num">{{pieceCounts.sale}}</view>
           <view class="wx-caption">在售</view>
         </view>
-        <view class="wx-stat" hover-class="wx-press" bindtap="goClaims" aria-role="button" aria-label="待确认认领 {{pieceCounts.pendingClaim}} 件">
+        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" data-filter="pendingClaim" aria-role="button" aria-label="待确认认领 {{pieceCounts.pendingClaim}} 件">
           <view class="wx-stat-num">{{pieceCounts.pendingClaim}}</view>
           <view class="wx-caption">待确认认领</view>
         </view>
-        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" aria-role="button" aria-label="已入藏 {{pieceCounts.claimed}} 件">
+        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" data-filter="claimed" aria-role="button" aria-label="已入藏 {{pieceCounts.claimed}} 件">
           <view class="wx-stat-num">{{pieceCounts.claimed}}</view>
           <view class="wx-caption">已入藏</view>
         </view>
-        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" aria-role="button" aria-label="全部作品 {{pieceCounts.total}} 件">
+        <view class="wx-stat" hover-class="wx-press" bindtap="goPieces" data-filter="all" aria-role="button" aria-label="全部作品 {{pieceCounts.total}} 件">
           <view class="wx-stat-num">{{pieceCounts.total}}</view>
           <view class="wx-caption">全部作品</view>
         </view>
+      </view>
+
+      <!-- 新建档案：数字格下面一颗整宽主按钮（最高频的动作）。目录管理的入口都在「更多」，这里不重复。
+           跟着 loaded 走：加载失败时页面上只留「重试」一颗主按钮，数字回来之前它也不先顶在最上面 -->
+      <view wx:if="{{loaded}}" class="wx-home-new">
+        <button class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="goNew">＋ 新建档案</button>
       </view>
 
       <!-- 经营：累计成交额、成交单数、客单价、本月成交，下面是最近 14 天每天的成交笔数。只看，不点 -->
@@ -96,14 +102,6 @@
           <wicon name="truck" size="56" class="wx-empty-ic" />
           <view class="wx-h2">还没有订单</view>
         </view>
-      </view>
-
-      <!-- 常用入口 -->
-      <view class="wx-menu" aria-role="nav" aria-label="常用入口">
-        <view class="wx-menu-row" hover-class="wx-press" bindtap="goNew" aria-role="button">新建档案<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
-        <view class="wx-menu-row" hover-class="wx-press" bindtap="goProducts" aria-role="button">商品管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
-        <view class="wx-menu-row" hover-class="wx-press" bindtap="goFamilies" aria-role="button">系列管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
-        <view class="wx-menu-row" hover-class="wx-press" bindtap="goMaterials" aria-role="button">材质管理<wicon name="chevron" size="20" class="wx-menu-ic" /></view>
       </view>
     </view>
   </view>

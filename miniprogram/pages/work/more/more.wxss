@@ -1,3 +1,7 @@
 /* 和「我的」页菜单行右侧的值 + 箭头一样的排版 */
 .wx-menu-value { margin-right: 8px; color: var(--muted); font-size: 14px; }
 .wx-menu-right { display: flex; align-items: center; }
+/* 两组入口的小节标题用页面里现成的 .wx-sec / .wx-sec-h / .wx-label。菜单自带的上留白是给顶着导航栏时用的，标题下面不要；
+   第一组离导航栏近一点，和别处第一块内容的 24px 一样 */
+.wx-sec .wx-menu { margin-top: 0; }
+.wx-sec.is-first { margin-top: 24px; }

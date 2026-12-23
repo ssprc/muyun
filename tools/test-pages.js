@@ -2,11 +2,14 @@
 // 只测页面脚本和数据流，不渲染界面（渲染靠 tools/preview）。
 // 用法：node tools/test-pages.js
 const path = require("path");
+const fs = require("fs");
 const assert = require("assert");
 
 const MP = path.join(__dirname, "..", "miniprogram");
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 模板原文：入口的位置和样式这类「页面上长什么样」的事，只能看 wxml 文本
+const wxmlText = (rel) => fs.readFileSync(path.join(MP, rel), "utf8");
 
 // 这个测试测的是本地演示。仓库切到云端模式（USE_MOCK = false）之后，这里先让配置回到演示模式：
 // 页面和 utils/api.js 是在加载时读这个值的，所以要赶在它们加载之前改
@@ -1192,7 +1195,7 @@ const restartApi = () => {
     assert.ok(p.data.list.every((o) => o.refundDue), "待退款页签里都是 refundDue 的单");
   });
 
-  await test("商家 · 工作台：作品概况、经营数字和入口；待办落到订单页签；根页之间用 redirectTo", async () => {
+  await test("商家 · 工作台：作品概况四格各进对应筛选、下面一颗新建档案主按钮；经营数字；待办落到订单页签；根页之间用 redirectTo", async () => {
     // 这一组连经营数字一起看，所以把站内交易的开关临时打开（和文件开头强制 USE_MOCK 是同一个办法），看完改回去。
     // home.js 每次load() 都重新 require，utils/page.js 却一直在缓存里，要清一下它的缓存，sellInApp 才会跟着变
     const config = require(path.join(MP, "utils", "config.js"));
@@ -1277,16 +1280,34 @@ const restartApi = () => {
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/order/order?id=local-tA", "最近订单的一行进这笔的订单详情");
     p.goOrders();
     assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/orders/orders");
-    p.goPieces();
-    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/pieces/pieces", "根页之间用 redirectTo，栈不增长");
+    // 作品概况四个数字格：各进作品页的对应筛选，根页之间用 redirectTo，栈不增长
+    p.goPieces(ev({ filter: "sale" }));
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/pieces/pieces?filter=sale", "在售 → 在售筛选");
+    p.goPieces(ev({ filter: "pendingClaim" }));
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/pieces/pieces?filter=pendingClaim", "待确认认领 → 认领中筛选");
+    p.goPieces(ev({ filter: "claimed" }));
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/pieces/pieces?filter=claimed", "已入藏 → 已入藏筛选");
+    p.goPieces(ev({ filter: "all" }));
+    assert.strictEqual(lastCall("redirectTo").arg.url, "/pages/work/pieces/pieces?filter=all", "全部作品 → 全部筛选");
+    // 新建档案：数字格下面的整宽主按钮，还是 goNew
     p.goNew();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new");
-    p.goProducts();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/products/products");
-    p.goFamilies();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/families/families");
-    p.goMaterials();
-    assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/materials/materials");
+    // 入口去重：目录管理只在「更多」，工作台不再有这三行和它们的处理函数
+    assert.deepStrictEqual([typeof p.goProducts, typeof p.goFamilies, typeof p.goMaterials], ["undefined", "undefined", "undefined"], "工作台不再有商品 / 系列 / 材质管理的入口");
+    const homeTpl = wxmlText("pages/work/home/home.wxml");
+    // 新建档案：数字格下面的整宽主按钮，跟着 loaded 显示（加载失败时只留「重试」一颗主按钮）
+    assert.ok(/<view wx:if="\{\{loaded\}\}" class="wx-home-new">\s*<button class="wx-btn wx-btn-primary wx-btn-block"[^>]*bindtap="goNew">＋ 新建档案<\/button>/.test(homeTpl), "新建档案是整宽主按钮，文案「＋ 新建档案」");
+    assert.ok(!/商品管理|系列管理|材质管理/.test(homeTpl), "模板里也没有目录管理的三行");
+    // 格子 → 筛选的映射只存在模板里（上面的用例是直接调处理函数，盯不住它）：把四个数字格切开，每格同时查筛选值和文案。
+    // 经营那组数字格没有 hover-class，待处理那组绑的是 goTodo，都不会被这个切分捞到
+    const cells = homeTpl.split('class="wx-stat" hover-class="wx-press" bindtap="goPieces"').slice(1);
+    assert.strictEqual(cells.length, 4, "四个数字格都绑 goPieces");
+    [["sale", "在售"], ["pendingClaim", "待确认认领"], ["claimed", "已入藏"], ["all", "全部作品"]].forEach(([filter, text], i) => {
+      // 每格从 bindtap 后面开始，到 caption 那行的闭合标签为止
+      const end = cells[i].indexOf("</view>", cells[i].indexOf("wx-caption")) + "</view>".length;
+      const cell = cells[i].slice(0, end);
+      assert.ok(cell.includes(`data-filter="${filter}"`) && cell.includes(`<view class="wx-caption">${text}</view>`), `数字格「${text}」→ filter=${filter}`);
+    });
     config.SELL_IN_APP = sellWas;
     delete require.cache[require.resolve(path.join(MP, "utils", "page.js"))];
     // 开关关着（仓库现在的展示模式）：再进一次，不取订单，没有待办、最近订单和经营数字
@@ -1321,8 +1342,11 @@ const restartApi = () => {
     assert.strictEqual(calls.length, before + 2, "不是根页的 key 不跳转");
   });
 
-  await test("商家 · 更多：目录管理的入口，界面风格，切回买家", async () => {
+  await test("商家 · 更多：目录管理的入口（带可见的「管理」「设置」小节标题），界面风格，切回买家", async () => {
     const p = load("pages/work/more/more.js");
+    // 两组入口各有一个看得见的小节标题（之前只有 aria-label）
+    const moreTpl = wxmlText("pages/work/more/more.wxml");
+    assert.deepStrictEqual(moreTpl.match(/<view class="wx-label">[^<]+<\/view>/g), ['<view class="wx-label">管理</view>', '<view class="wx-label">设置</view>'], "「管理」「设置」两个小节标题");
     p.goFamilies();
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/families/families");
     p.goProducts();
