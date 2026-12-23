@@ -3,9 +3,13 @@
 拿 4 张场景照试火山方舟 Seedream 的生成式编辑，看杯垫的木纹和颜色能不能保住、能统一到什么程度。零依赖，Node 18 以上（用内置 `fetch`），缩图用 macOS 自带的 `sips`。
 
 ```sh
-node tools/photo-style/run.js            # 4 张 × 2 版全跑
-node tools/photo-style/run.js --only 01-A  # 只跑一张一版
+node tools/photo-style/run.js                              # 4 张 × 2 版全跑
+node tools/photo-style/run.js --only 01-A                  # 只跑一张一版
+node tools/photo-style/run.js --model doubao-seedream-5-0-pro-260628 --only 01-A  # 指定模型试一发
+node tools/photo-style/run.js --gap 150                    # 两次调用之间隔 150 秒
 ```
+
+不给 `--model` 就用 `输出/调用日志.json` 里最近一次成功的正式图的那个模型；日志里没有就用 `run.js` 里 `MODELS` 排队第一个。日志里 `compare: true` 的是对照图（换模型之前出的，文件名带模型后缀），不算正式结果，对比页里单独一行。
 
 ## 文件都在仓库外
 
@@ -25,7 +29,7 @@ node tools/photo-style/run.js --only 01-A  # 只跑一张一版
 
 ## 接口与限额
 
-- `POST https://ark.cn-beijing.volces.com/api/v3/images/generations`，模型 `doubao-seedream-5-5-261028`（Seedream 5.5，2026-12 查的方舟「图片生成 API」）。模型要在方舟控制台先开通，否则返回 `404 ModelNotOpen`。
-- `image` 传原片的 data URL；`size` 传精确像素，总像素须在 [1280×720, 2880×2880]；`output_format=jpeg`、`response_format=b64_json`、`watermark=false`（默认会在右下角打「AI 生成」）。
-- 总调用上限 16 次，按 `输出/调用日志.json` 累计；遇 `ModelNotOpen`、401/403、欠费一类错误整个停下，不重试。
+- `POST https://ark.cn-beijing.volces.com/api/v3/images/generations`（2026-12 查的方舟「图片生成 API」）。模型按保真优先排队：`doubao-seedream-5-5-261028` → `doubao-seedream-5-0-pro-260628` → `doubao-seedream-5-0-flash-260915` → `doubao-seedream-4-0-20260415`。账号没开通的返回 `404 ModelNotOpen`，脚本整个停下，换下一个再试。本次试验（2026-12-24）5.5 开通当天不稳定，正式 8 张用的是 **5.0-pro**，5.5 出的样本-01 两张留作对照。
+- `image` 传原片的 data URL；`size` 传精确像素，5.5 总像素须在 [1280×720, 2880×2880]，5.0 系列 [1280×720, 2048×2048×1.1025]，4.0 到 4096×4096；`response_format=b64_json`、`watermark=false`（默认会在右下角打「AI 生成」）；`output_format=jpeg`（4.0 不支持这个参数，脚本会略过，它只出 jpeg）。
+- 总调用上限 16 次，按 `输出/调用日志.json` 累计，未开通的 404 也记；遇 `ModelNotOpen`、401/403、欠费一类错误整个停下，不重试（2026-12-24 这天 5.5 刚开通后前十几分钟会偶发 `ModelNotOpen`，报错里 `%s` 没填充，隔几分钟重试同一个请求能过；是方舟那边的问题，脚本不自动重试是为了别把钱烧在真没开通的模型上）。
 - 对比页每张一行三列（原片 / A / B），下面各放一块主体放大裁切，裁切坐标在 `run.js` 的 `SAMPLES[].crop` 里按张手写。
