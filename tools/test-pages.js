@@ -37,6 +37,8 @@ global.wx = {
   reLaunch: record("reLaunch"),
   navigateBack: record("navigateBack"),
   showToast: record("showToast"),
+  showLoading: record("showLoading"),
+  hideLoading: record("hideLoading"),
   showActionSheet: record("showActionSheet"),
   scanCode: record("scanCode"),
   previewImage: record("previewImage"),
@@ -816,7 +818,8 @@ const restartApi = () => {
       assert.strictEqual(row._id, target._id);
       assert.deepStrictEqual([row.statusText, row.claimerText, row.claimAtText], ["认领中，待确认", prevName, timeText], "状态、认领人、认领时间各一行");
       assert.strictEqual(row.claimerAvatar, state().user.avatarUrl, "头像跟着 listPieces 带回来");
-      assert.deepStrictEqual(row.actions.map((a) => a.key), ["confirm", "revoke"], "认领中的操作是确认入藏、撤销认领");
+      assert.deepStrictEqual(row.actions.map((a) => a.key), ["confirm", "revoke"], "认领中的操作是同意认领、撤销认领");
+      assert.deepStrictEqual(row.actions.map((a) => a.label), ["同意认领", "撤销认领"], "按钮文案：认领人同意入藏叫「同意认领」，是 owner 定的词");
       assert.strictEqual(row.subText, prevName, "认领人那一行还是 subText，头像在它左边");
       // 切到全部再切回来，页签计数跟着变
       p.setFilter(ev({ key: "all" }));
