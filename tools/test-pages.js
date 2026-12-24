@@ -937,6 +937,7 @@ const restartApi = () => {
       modalAnswer.confirm = true;
       let modal = calls.slice(before).find((c) => c.name === "showModal");
       assert.deepStrictEqual([modal.arg.title, modal.arg.confirmText, modal.arg.content.includes(`No. ${target.no}`)], ["同意认领", "同意认领", true], "同意认领先弹窗");
+      assert.ok(!("confirmColor" in modal.arg), "同意认领不带 confirmColor 键：值为 undefined 的键传给 showModal，iOS 新基础库会静默失败");
       assert.ok(!calls.slice(before).some((c) => c.name === "showLoading"), "弹窗选取消，不发请求");
       assert.strictEqual(pieceOf(target.no).owner, "");
       before = calls.length;

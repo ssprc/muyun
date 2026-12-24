@@ -169,7 +169,7 @@
 在项目根目录运行：
 
 ```bash
-node tools/check.js            # 静态检查：语法、标签配对、事件函数、require 路径、图片，并用开发者工具自带的编译器编译 WXML 和 WXSS
+node tools/check.js            # 静态检查：语法、标签配对、事件函数、require 路径、图片、对象字面量里的 undefined 键，并用开发者工具自带的编译器编译 WXML 和 WXSS
 node tools/test-mock.js        # 本地后端的订单、认领、收藏、地址簿逻辑
 node tools/test-pages.js       # 每个页面脚本的流程
 node tools/test-cloud.js       # 云函数的逻辑：用一个内存版的云开发跑这 30 个函数和一次性的初始化函数，不需要开通云开发
@@ -185,3 +185,4 @@ node tools/preview/build.js    # 生成浏览器预览（tools/preview/out），
 - 标题字体用系统自带的宋体（iOS 的 Songti SC）。安卓机型没有统一的宋体，会回落到各自的默认衬线或黑体。
 - 图标用 SVG 遮罩实现，颜色跟随文字。如果某些机型上图标不显示，改成 `<image>` 加 data URI 的方案。
 - 轮播图在商家模式「更多 → 轮播图管理」里维护：增改删、上下移、启用停用，点图可以跳到一个商品或某件作品。接口在 `catalog` 云函数里，已经部署过的环境要重新部署一次 `catalog`；删掉轮播图时它会顺手把云存储里的图也删掉。
+- 不要给 `wx.*` 的 API 传值为 `undefined` 的键（例如 `confirmColor: danger ? "#B3261E" : undefined`）。iOS 的新基础库（owner 真机 iOS 26.0 · 微信 8.0.81 · 基础库 3.18.3）上 `wx.showModal` 会静默失败：弹窗不出、回调也不来，模拟器里却一切正常。要按条件拼选项对象，用不到的键就别加；`tools/check.js` 会拦下对象字面量里的「键: undefined」。

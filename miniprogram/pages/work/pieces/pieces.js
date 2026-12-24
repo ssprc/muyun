@@ -143,16 +143,17 @@ createPage({
     };
     const ask = asks[act];
     if (!ask) return;
-    wx.showModal({
+    // 选项按条件拼：confirmColor 只在撤销时才给这个键。值为 undefined 的键传给 showModal，owner 的 iOS 新基础库会静默失败（弹窗不出、回调也不来）
+    const opts = {
       title: ask.title,
       content: ask.content,
       confirmText: ask.ok,
-      confirmColor: ask.danger ? "#B3261E" : undefined,
-      success: async (res) => {
-        if (!res.confirm) return;
-        this.act(piece, act, ask.done);
+      success: (res) => {
+        if (res.confirm) this.act(piece, act, ask.done);
       },
-    });
+    };
+    if (ask.danger) opts.confirmColor = "#B3261E";
+    wx.showModal(opts);
   },
 
   // 在途守卫：连点两下「标记已售」，第二下会先成功再失败地各 toast 一次。列表刷回来之前都算忙。
