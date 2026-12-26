@@ -115,10 +115,18 @@ function publicPiece(p, state) {
   };
 }
 
-// 商家看到的字段：全量
+// 商家看到的字段：全量，加器型名和所属的分类名（和 listPieces 云函数拼的一样）
 function adminPiece(p, state) {
   const series = byId(state.series, p.seriesId);
-  return { ...p, image: (p.images && p.images[0]) || "", seriesName: series ? series.name : "", status: statusOf(p) };
+  const family = series ? byId(state.families, series.familyId) : null;
+  return {
+    ...p,
+    image: (p.images && p.images[0]) || "",
+    seriesName: series ? series.name : "",
+    familyId: series ? series.familyId || "" : "",
+    familyName: family ? family.name : "",
+    status: statusOf(p),
+  };
 }
 
 // 订单里不暴露买家标识

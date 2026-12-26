@@ -15,6 +15,19 @@
         >{{item.label}} {{item.count}}</button>
       </view>
 
+      <!-- 搜索行：即时过滤，不用点搜索键；右边「筛选」打开半屏面板选分类、器型 -->
+      <view class="wx-search">
+        <view class="wx-search-field">
+          <input class="wx-input" value="{{keyword}}" placeholder="搜名字、编号或认领码" placeholder-class="wx-ph" maxlength="30" confirm-type="search" bindinput="onKeyword" bindconfirm="onSearchConfirm" aria-label="搜作品" />
+          <view wx:if="{{keyword}}" class="wx-search-clear" hover-class="wx-press" bindtap="clearKeyword" aria-role="button" aria-label="清空关键词">×</view>
+        </view>
+        <button class="wx-btn wx-btn-quiet wx-filter-btn" hover-class="wx-hover" bindtap="openSheet">筛选</button>
+      </view>
+      <!-- 生效中的条件：点一下去掉那一条；一个都没有时这一行不渲染 -->
+      <view wx:if="{{chips.length}}" class="wx-conds">
+        <view wx:for="{{chips}}" wx:key="key" class="wx-cond" hover-class="wx-press" bindtap="removeChip" data-key="{{item.key}}" aria-role="button" aria-label="去掉条件 {{item.label}}">{{item.label}}<text class="wx-cond-x">×</text></view>
+      </view>
+
       <block wx:if="{{list.length}}">
         <view wx:for="{{list}}" wx:key="_id" class="wx-row" hover-class="wx-press" bindtap="edit" data-id="{{item._id}}">
           <view class="wx-img"><image src="{{item.image}}" mode="aspectFill" lazy-load /></view>
@@ -48,10 +61,42 @@
         </view>
       </block>
 
+      <!-- 空态分两种：这个页签本来就没作品；有作品但被关键词 / 分类 / 器型筛没了 -->
       <view wx:elif="{{loaded}}" class="wx-empty">
         <wicon name="seal" size="56" class="wx-empty-ic" />
-        <view class="wx-h2">这里还没有作品</view>
-        <view class="wx-p">点底栏的「新建」建一份档案，作品就有了编号和认领码。</view>
+        <block wx:if="{{emptyFiltered}}">
+          <view class="wx-h2">没有符合的作品</view>
+          <view class="wx-p">换个词，或者清掉筛选。</view>
+        </block>
+        <block wx:else>
+          <view class="wx-h2">这里还没有作品</view>
+          <view class="wx-p">点底栏的「新建」建一份档案，作品就有了编号和认领码。</view>
+        </block>
+      </view>
+    </view>
+  </view>
+
+  <!-- 筛选面板：两个选择器（分类、器型），改的是草稿，「确定」才生效 -->
+  <view wx:if="{{sheetVisible}}" class="wx-sheet-layer {{leaving ? 'is-leaving' : ''}}" catchtouchmove="noop" aria-role="dialog" aria-modal="true" aria-label="筛选作品">
+    <view class="wx-sheet-backdrop" bindtap="closeSheet"></view>
+    <view class="wx-sheet">
+      <view class="wx-grabber"></view>
+      <view class="wx-sheet-head"><view class="wx-h2">筛选</view></view>
+      <view class="wx-field">
+        <view class="wx-flabel">分类</view>
+        <picker range="{{pickFamilyNames}}" value="{{pickFamilyIndex}}" bindchange="onPickFamily">
+          <view class="wx-input wx-picker {{pickFamilyId ? '' : 'is-ph'}}">{{pickFamilyNames[pickFamilyIndex]}}</view>
+        </picker>
+      </view>
+      <view class="wx-field">
+        <view class="wx-flabel">器型</view>
+        <picker range="{{pickSeriesNames}}" value="{{pickSeriesIndex}}" bindchange="onPickSeries">
+          <view class="wx-input wx-picker {{pickSeriesId ? '' : 'is-ph'}}">{{pickSeriesNames[pickSeriesIndex]}}</view>
+        </picker>
+      </view>
+      <view class="wx-sheet-acts">
+        <button class="wx-btn wx-btn-quiet" hover-class="wx-hover" bindtap="resetSheet">重置</button>
+        <button class="wx-btn wx-btn-primary" hover-class="wx-hover" bindtap="confirmSheet">确定</button>
       </view>
     </view>
   </view>

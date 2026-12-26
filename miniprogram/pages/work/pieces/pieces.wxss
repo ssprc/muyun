@@ -1,5 +1,21 @@
 /* 商家 · 作品管理 */
 
+/* 搜索行：输入框占满，右边一颗「筛选」。输入框调成一行高（44），和上面的页签同一节奏 */
+.wx-search { display: flex; align-items: center; gap: 12px; padding: 12px 20px 0; }
+.wx-search-field { position: relative; flex: 1; min-width: 0; }
+.wx-search .wx-input { height: 44px; min-height: 44px; font-size: 14px; padding-right: 32px; }
+.wx-search-clear { position: absolute; top: 0; right: -8px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; font-size: 20px; line-height: 1; color: var(--muted); }
+.wx-filter-btn { flex: none; min-height: 44px; padding: 0 16px; font-size: 14px; letter-spacing: .04em; text-indent: .04em; }
+
+/* 生效中的条件：一行小标签，点一下去掉。描一圈细线，字用主文字色（它是生效中的条件，不是待选项） */
+.wx-conds { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 12px 20px 0; }
+.wx-cond { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 12px; box-shadow: inset 0 0 0 0.5px var(--line-strong); border-radius: var(--r-1); font-size: 13px; line-height: 32px; color: var(--ink); }
+.wx-cond-x { font-size: 16px; line-height: 1; color: var(--muted); }
+
+/* 筛选面板底部的两颗按钮并排，平分一行；盖掉 .wx-sheet .wx-btn 的通栏 */
+.wx-sheet-acts { display: flex; gap: 12px; margin-top: 28px; }
+.wx-sheet-acts .wx-btn { flex: 1; width: auto; margin-top: 0; }
+
 /* 认领中的行：认领人一行是头像 + 昵称，整体靠右和上一行的状态对齐 */
 .wx-claimer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .wx-claimer-avatar { flex: none; width: 24px; height: 24px; border-radius: 999px; background: var(--vitrine); }
