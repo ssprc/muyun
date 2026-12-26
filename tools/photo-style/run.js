@@ -9,37 +9,20 @@
 //   结果写到同级 输出/：样本-0n-A.jpg、样本-0n-B.jpg、对比.html、调用日志.json。这些都不进 git。
 //   已经成功出过的（文件在、日志里有 ok）会跳过，重跑只补缺的和重试失败的；总调用累计不超过 16 次。
 //   长边压到 1080 以内用的是 macOS 自带的 sips。
-//
-// 接口（2026-12 查的方舟「图片生成 API」）：
-//   POST https://ark.cn-beijing.volces.com/api/v3/images/generations
-//   image = 参考图的 data URL；size = 精确像素；response_format = b64_json；watermark = false（默认 true 会在右下角打「AI 生成」）
-//   模型按保真优先排队，账号没开通的返回 404 ModelNotOpen，换下一个：
-//     doubao-seedream-5-5-261028        size 总像素 [1280x720, 2880x2880]
-//     doubao-seedream-5-0-pro-260628    size 总像素 [1280x720, 2048x2048x1.1025]
-//     doubao-seedream-5-0-flash-260915  同 5.0-pro
-//     doubao-seedream-4-0-20260415      size 总像素 [1280x720, 4096x4096]；不支持 output_format 参数（只出 jpeg）
+//   接口、模型排队、读钥匙、日志都在同目录的 ark.js 里。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { MODELS, readKey, generateImage, jpegSize, readLog, writeLog } = require("./ark.js");
 
-const KEY_FILE = path.join(os.homedir(), ".wuxiang", "ark-api-key");
 const SAMPLE_DIR = path.join(os.homedir(), "Documents", "物相-原片样本");
 const OUT_DIR = path.join(SAMPLE_DIR, "输出");
 const LOG_FILE = path.join(OUT_DIR, "调用日志.json");
 const HTML_FILE = path.join(OUT_DIR, "对比.html");
 
-const ENDPOINT = "https://ark.cn-beijing.volces.com/api/v3/images/generations";
-const REQUEST_MS = 180000;
 const MAX_CALLS = 16;
 const LONG_EDGE = 1080;
-
-const MODELS = [
-  { id: "doubao-seedream-5-5-261028", outputFormat: "jpeg" },
-  { id: "doubao-seedream-5-0-pro-260628", outputFormat: "jpeg" },
-  { id: "doubao-seedream-5-0-flash-260915", outputFormat: "jpeg" },
-  { id: "doubao-seedream-4-0-20260415", outputFormat: null },
-];
 
 // 原片都是 1500×2000。crop 是杯垫在原片里的正方形区域 [x, y, 边长]，对比页用它做主体放大。
 // cropA 是 A 版出图里杯垫的区域，按宽高的比例 [x, y, 宽, 高]，按实际出图手量的：模型会把主体放大、上移，沿用原片的裁切会切掉。
@@ -80,99 +63,17 @@ function promptOf(version, note) {
   ].join("");
 }
 
-// 读 JPEG 的宽高：扫到 SOF 段就取
-function jpegSize(buf) {
-  let i = 2;
-  while (i + 9 < buf.length) {
-    if (buf[i] !== 0xff) {
-      i += 1;
-      continue;
-    }
-    const m = buf[i + 1];
-    if (m === 0xff) {
-      i += 1;
-      continue;
-    }
-    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
-      i += 2;
-      continue;
-    }
-    const len = buf.readUInt16BE(i + 2);
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
-      return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
-    }
-    i += 2 + len;
-  }
-  throw new Error("不是 JPEG，读不出尺寸");
-}
-
-const readLog = () => {
-  try {
-    const log = JSON.parse(fs.readFileSync(LOG_FILE, "utf8"));
-    return Array.isArray(log) ? log : [];
-  } catch {
-    return [];
-  }
-};
-const writeLog = (log) => fs.writeFileSync(LOG_FILE, JSON.stringify(log, null, 2));
-
-// 模型未开通、密钥不对、欠费这类错，再试也是白花钱，整个停下
-const FATAL = /未开通|not.?open|not.?enabled|unauthor|forbidden|authentication|欠费|overdue|arrears|model.*not.*(found|exist)|模型.*(不存在|未)/i;
-
-function describeError(status, json, text) {
-  const code = json && json.error && json.error.code;
-  const message = json && json.error && json.error.message;
-  return `HTTP ${status}${code ? ` ${code}` : ""}: ${message || text.slice(0, 300)}`;
-}
-
+// 发一次：参考图是原片，指令按版本拼
 async function generate(key, model, sample, version) {
   const source = fs.readFileSync(path.join(SAMPLE_DIR, `样本-${sample.id}.jpg`));
-  const body = {
+  return generateImage(key, {
     model: model.id,
     prompt: promptOf(version, sample.note),
-    image: `data:image/jpeg;base64,${source.toString("base64")}`,
+    image: source,
     size: VERSIONS[version].size,
-    response_format: "b64_json",
-    watermark: false,
-  };
-  if (model.outputFormat) body.output_format = model.outputFormat;
-  if (model.singleOnly) body.sequential_image_generation = "disabled";
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), REQUEST_MS);
-  const t0 = Date.now();
-  try {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-    const text = await res.text();
-    const durationMs = Date.now() - t0;
-    let json = null;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = null;
-    }
-    const b64 = json && json.data && json.data[0] && json.data[0].b64_json;
-    if (!res.ok || !b64) {
-      const error = describeError(res.status, json, text);
-      return { ok: false, durationMs, httpStatus: res.status, error, fatal: res.status === 401 || res.status === 403 || FATAL.test(error) };
-    }
-    return {
-      ok: true,
-      durationMs,
-      httpStatus: res.status,
-      img: Buffer.from(b64, "base64"),
-      usage: json.usage || null,
-      apiSize: json.data[0].size || "",
-    };
-  } catch (err) {
-    return { ok: false, durationMs: Date.now() - t0, httpStatus: 0, error: err.name === "AbortError" ? `超过 ${REQUEST_MS / 1000}s 没回应` : String(err && err.message || err), fatal: false };
-  } finally {
-    clearTimeout(timer);
-  }
+    outputFormat: model.outputFormat,
+    singleOnly: model.singleOnly,
+  });
 }
 
 function saveImage(img, file) {
@@ -217,7 +118,7 @@ async function runJob(key, model, log, sample, version) {
     console.log(`  ✗ ${r.error}`);
   }
   log.push(entry);
-  writeLog(log);
+  writeLog(LOG_FILE, log);
   return { ok: r.ok, fatal: !!r.fatal };
 }
 
@@ -316,15 +217,7 @@ ${sections}
 }
 
 async function main() {
-  if (!fs.existsSync(KEY_FILE)) {
-    console.error(`找不到密钥文件 ${KEY_FILE}，停下。`);
-    process.exit(2);
-  }
-  const key = fs.readFileSync(KEY_FILE, "utf8").trim();
-  if (!key) {
-    console.error("密钥文件是空的，停下。");
-    process.exit(2);
-  }
+  const key = readKey();
   for (const s of SAMPLES) {
     if (!fs.existsSync(path.join(SAMPLE_DIR, `样本-${s.id}.jpg`))) {
       console.error(`找不到样本 样本-${s.id}.jpg，停下。`);
@@ -333,7 +226,7 @@ async function main() {
   }
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
-  const log = readLog();
+  const log = readLog(LOG_FILE);
   if (log.length) console.log(`日志里已有 ${log.length} 次调用，上限 ${MAX_CALLS}。`);
   const arg = (name) => {
     const i = process.argv.indexOf(name);
