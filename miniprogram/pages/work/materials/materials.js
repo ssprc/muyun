@@ -65,7 +65,7 @@ createPage({
     }
   },
 
-  // 有作品在用、或有商品把它列为可定制的材质时不能删，所以删除只在这两种都没有时出现
+  // 有作品在用、或有器型把它列为可定制的材质时不能删，所以删除只在这两种都没有时出现
   remove(e) {
     const row = this.data.list.find((m) => m._id === e.currentTarget.dataset.id);
     if (!row) return;

@@ -15,7 +15,7 @@ const MADE_ON = /^\d{4}\.\d{2}\.\d{2}$/;
 const TRACE = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 // 品类码、材质码：1 到 4 位字母或数字
 const SHORT_CODE = /^[A-Za-z0-9]{1,4}$/;
-// 轮播图点进去的去处：商品（series）、某件作品（piece），或者不跳
+// 轮播图点进去的去处：器型（series，买家端叫「系列」）、某件作品（piece），或者不跳
 const LINK_TYPES = ["none", "series", "piece"];
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -75,7 +75,7 @@ function load() {
     favorites: clone(seeds.favorites),
     user: clone(seeds.user),
     addresses: clone(seeds.addresses),
-    // 系列是界面最上层的分组，series 是商品（和云端集合同名），materials 是材质库，banners 是首页轮播图。商家都能改，所以放进可变的 state
+    // families 是最外层的分类（买家端叫「分类」，商家端叫系列），series 是器型（买家端叫「系列」，和云端集合同名），materials 是材质库，banners 是首页轮播图。商家都能改，所以放进可变的 state
     families: clone(seeds.families),
     series: clone(seeds.series),
     materials: clone(seeds.materials),
@@ -99,7 +99,7 @@ function statusOf(p) {
   return "hidden";
 }
 
-// 买家看到的字段：不含认领码、主人、订单号、认领人；带上第一张图和商品名，页面用起来方便
+// 买家看到的字段：不含认领码、主人、订单号、认领人；带上第一张图和系列名，页面用起来方便
 function publicPiece(p, state) {
   const { claimCode, owner, orderId, claimer, claimAt, images, seriesId, ...pub } = p;
   const series = byId(state.series, seriesId);
@@ -159,12 +159,12 @@ function finish(state, o, now) {
   }
 }
 
-// 系列列表：每个系列下有几个商品
+// 分类列表：每个分类下有几个系列（器型）
 function familyList(state) {
   return state.families.slice().sort(bySort).map((f) => ({ ...f, productCount: state.series.filter((s) => s.familyId === f._id).length }));
 }
 
-// 材质列表：每个材质有几件作品、被几个商品列为可定制
+// 材质列表：每个材质有几件作品、被几个器型列为可定制
 function materialList(state) {
   return state.materials.slice().sort(bySort).map((m) => ({
     ...m,
@@ -173,7 +173,7 @@ function materialList(state) {
   }));
 }
 
-// 商品给页面用的附加字段：所属系列、可定制的材质名。件数和价格区间从作品里算，件数不含下架的
+// 器型给页面用的附加字段：所属分类、可定制的材质名。件数和价格区间从作品里算，件数不含下架的
 function publicSeries(state, s) {
   const list = state.pieces.filter((p) => p.seriesId === s._id).map((p) => ({ ...p, status: statusOf(p) }));
   const sale = list.filter((p) => p.status === "sale");
@@ -202,7 +202,7 @@ const bannerList = (state) =>
     linkName: b.linkType === "series" ? (byId(state.series, b.linkId) || {}).name || "" : b.linkType === "piece" ? (byId(state.pieces, b.linkId) || {}).name || "" : "",
   }));
 
-// 商品页的材质筛选：这些作品按材质各有多少件。材质库里的排前面，对不上材质库的旧作品排在后面
+// 系列页的材质筛选：这些作品按材质各有多少件。材质库里的排前面，对不上材质库的旧作品排在后面
 function materialCounts(state, pieces) {
   const count = new Map();
   pieces.forEach((p) => {
@@ -217,7 +217,7 @@ function materialCounts(state, pieces) {
 }
 
 // 按规则生成溯源码：品类码-材质码-年月日-当天第几件。「第几件」是这天全部作品一起数，编辑时不算自己。
-// 商品没有品类码、材质没有材质码时生成不了，返回空串
+// 器型没有品类码、材质没有材质码时生成不了，返回空串
 function nextTrace(state, seriesId, materialId, madeOn, excludeId) {
   const s = byId(state.series, seriesId);
   const m = byId(state.materials, materialId);
@@ -243,7 +243,7 @@ const seqOf = (code) => {
 const fail = (code, msg) => ({ ok: false, code, msg });
 const ORDER = { sale: 0, pendingClaim: 1, sold: 2, claimed: 3 };
 
-// 商家的目录管理：系列、材质、商品、首页轮播图的增改删和排序，外加溯源码预览。一个接口管，action 区分做哪件事
+// 商家的目录管理：系列、材质、器型、首页轮播图的增改删和排序，外加溯源码预览。一个接口管，action 区分做哪件事
 function catalog(state, data) {
   const now = Date.now();
   const nextSort = (list) => Math.max(0, ...list.map((x) => x.sort || 0)) + 1;
@@ -285,7 +285,7 @@ function catalog(state, data) {
     case "removeFamily": {
       const i = state.families.findIndex((f) => f._id === data.id);
       if (i < 0) return fail("NOT_FOUND", "没有找到这个系列");
-      if (state.series.some((s) => s.familyId === data.id)) return fail("INVALID", "这个系列下还有商品，先把商品移到别的系列");
+      if (state.series.some((s) => s.familyId === data.id)) return fail("INVALID", "这个系列下还有器型，先把器型移到别的系列");
       state.families.splice(i, 1);
       save(state);
       return { ok: true, families: familyList(state) };
@@ -321,7 +321,7 @@ function catalog(state, data) {
       const i = state.materials.findIndex((m) => m._id === data.id);
       if (i < 0) return fail("NOT_FOUND", "没有找到这个材质");
       if (state.pieces.some((p) => p.materialId === data.id)) return fail("INVALID", "还有作品用着这个材质，不能删");
-      if (state.series.some((s) => (s.customMaterialIds || []).includes(data.id))) return fail("INVALID", "有商品把它列为可定制的材质，先取消再删");
+      if (state.series.some((s) => (s.customMaterialIds || []).includes(data.id))) return fail("INVALID", "有器型把它列为可定制的材质，先取消再删");
       state.materials.splice(i, 1);
       save(state);
       return { ok: true, materials: materialList(state) };
@@ -329,7 +329,7 @@ function catalog(state, data) {
 
     case "saveSeries": {
       const name = text(data.name, 20);
-      if (!name) return fail("INVALID", "请填写商品名称");
+      if (!name) return fail("INVALID", "请填写器型名称");
       const code = text(data.code, 8).toUpperCase();
       if (code && !SHORT_CODE.test(code)) return fail("INVALID", "品类码是 1 到 4 位字母或数字");
       const familyId = data.familyId || "";
@@ -349,7 +349,7 @@ function catalog(state, data) {
       let id = data.id;
       if (id) {
         const old = byId(state.series, id);
-        if (!old) return fail("NOT_FOUND", "没有找到这个商品");
+        if (!old) return fail("NOT_FOUND", "没有找到这个器型");
         Object.assign(old, fields, { updatedAt: now });
       } else {
         id = uid();
@@ -361,8 +361,8 @@ function catalog(state, data) {
 
     case "removeSeries": {
       const i = state.series.findIndex((s) => s._id === data.id);
-      if (i < 0) return fail("NOT_FOUND", "没有找到这个商品");
-      if (state.pieces.some((p) => p.seriesId === data.id)) return fail("INVALID", "这个商品下还有作品，不能删");
+      if (i < 0) return fail("NOT_FOUND", "没有找到这个器型");
+      if (state.pieces.some((p) => p.seriesId === data.id)) return fail("INVALID", "这个器型下还有作品，不能删");
       state.series.splice(i, 1);
       save(state);
       return { ok: true };
@@ -378,8 +378,8 @@ function catalog(state, data) {
       const linkType = data.linkType || "none";
       if (!LINK_TYPES.includes(linkType)) return fail("INVALID", "跳转类型不对");
       const linkId = linkType === "none" ? "" : text(data.linkId, 64);
-      if (linkType !== "none" && !linkId) return fail("INVALID", "请选择点击后跳到的商品或作品");
-      if (linkType === "series" && !byId(state.series, linkId)) return fail("INVALID", "跳转的商品已经不在了，请重新选择");
+      if (linkType !== "none" && !linkId) return fail("INVALID", "请选择点击后跳到的器型或作品");
+      if (linkType === "series" && !byId(state.series, linkId)) return fail("INVALID", "跳转的器型已经不在了，请重新选择");
       if (linkType === "piece" && !byId(state.pieces, linkId)) return fail("INVALID", "跳转的作品已经不在了，请重新选择");
       const fields = { image, title: text(data.title, 20), subtitle: text(data.subtitle, 30), linkType, linkId, updatedAt: now };
       let id = data.id;
@@ -412,7 +412,7 @@ function catalog(state, data) {
       return { ok: true, banners: bannerList(state) };
     }
 
-    // 溯源码预览：新建档案时，商品、材质、日期一变就问一次
+    // 溯源码预览：新建档案时，器型、材质、日期一变就问一次
     case "trace": {
       const madeOn = MADE_ON.test(data.madeOn || "") ? data.madeOn : today();
       const next = nextTrace(state, data.seriesId, data.materialId, madeOn, data.excludeId);
@@ -433,7 +433,7 @@ function execute(name, data = {}) {
     case "adminCheck":
       return { ok: true, isAdmin: true, mode: "mock" };
 
-    // ---------- 首页、商品 ----------
+    // ---------- 首页、系列 ----------
     case "getHome":
       return {
         ok: true,
@@ -445,13 +445,13 @@ function execute(name, data = {}) {
           .map((p) => publicPiece(p, state)),
       };
 
-    // 商品页要两样：顶部的系列切换，和每个系列下的商品
+    // 系列页要两样：顶部的分类切换，和每个分类下的系列
     case "getSeries":
       return { ok: true, families: familyList(state), series: seriesList(state) };
 
     case "getSeriesDetail": {
       const s = byId(state.series, data.id);
-      if (!s) return fail("NOT_FOUND", "没有找到这个商品");
+      if (!s) return fail("NOT_FOUND", "没有找到这个系列");
       const all = state.pieces.filter((p) => p.seriesId === s._id);
       // 下架的不摆出来；在售的排前面，其余按编号
       const mine = all
@@ -651,7 +651,7 @@ function execute(name, data = {}) {
       return { ok: true };
     }
 
-    // ---------- 商家：目录（系列、材质、商品）----------
+    // ---------- 商家：目录（系列、材质、器型）----------
     case "catalog":
       return catalog(state, data);
 
@@ -677,7 +677,7 @@ function execute(name, data = {}) {
       const images = Array.isArray(d.images) ? d.images.filter(Boolean) : [];
       if (!images.length) return fail("INVALID", "请至少上传一张作品图");
       const series = byId(state.series, d.seriesId);
-      if (!series) return fail("INVALID", "请选择商品");
+      if (!series) return fail("INVALID", "请选择器型");
       // 材质从材质库里选，名称跟着同步过来
       const material = d.materialId ? byId(state.materials, d.materialId) : null;
       if (d.materialId && !material) return fail("INVALID", "请选择材质");
@@ -735,7 +735,7 @@ function execute(name, data = {}) {
       const p = byId(state.pieces, data.id);
       if (!p) return fail("NOT_FOUND", "没有找到这份档案");
       const d = data.patch || {};
-      if (d.seriesId && !byId(state.series, d.seriesId)) return fail("INVALID", "请选择商品");
+      if (d.seriesId && !byId(state.series, d.seriesId)) return fail("INVALID", "请选择器型");
       ["name", "seriesId", "material", "size", "weight", "craft", "highlight", "story"].forEach((k) => {
         if (d[k] !== undefined) p[k] = d[k];
       });

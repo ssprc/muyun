@@ -64,7 +64,7 @@ createPage(
     const keep = images[this.data.view] ? this.data.view : 0;
     // 档案：溯源码、生产日期和当天第几件，旧作品没有这两项就不写
     const specs = [
-      { k: "商品", v: piece.seriesName },
+      { k: "系列", v: piece.seriesName },
       { k: "材质", v: piece.material },
       { k: "工艺", v: piece.craft },
       { k: "尺寸", v: `${piece.size}，${piece.weight}` },

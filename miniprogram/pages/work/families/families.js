@@ -1,4 +1,4 @@
-// 商家 · 系列管理：系列是商品页顶部的切换（比如「红木×文玩」）。添加、改名、上下移、删除空系列。
+// 商家 · 系列管理：系列是买家端顶部的那排切换（买家那边叫「分类」，比如「红木×文玩」）。添加、改名、上下移、删除空系列。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 
@@ -79,7 +79,7 @@ createPage({
     }
   },
 
-  // 系列下还有商品的不能删，所以删除只在空的系列上出现
+  // 系列下还有器型的不能删，所以删除只在空的系列上出现
   remove(e) {
     const row = this.data.list.find((f) => f._id === e.currentTarget.dataset.id);
     if (!row) return;

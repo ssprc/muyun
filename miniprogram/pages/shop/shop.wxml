@@ -1,10 +1,10 @@
 <view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px; --tab-h: {{tabHeight}}px;">
-  <nav title="商品" />
+  <nav title="系列" />
   <view class="wx-clip">
     <view class="wx-body">
-      <!-- 系列切换：点哪个，下面就只显示那个系列下的商品 -->
+      <!-- 分类切换：点哪个，下面就只显示那个分类下的系列 -->
       <scroll-view wx:if="{{families.length}}" class="wx-filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-        <view class="wx-filter wx-filter-tabs" aria-role="tablist" aria-label="按系列切换">
+        <view class="wx-filter wx-filter-tabs" aria-role="tablist" aria-label="按分类切换">
           <button
             class="wx-ftab {{!familyId ? 'is-on' : ''}}"
             hover-class="wx-press"
@@ -40,12 +40,16 @@
         </view>
 
         <view wx:elif="{{series.length}}" class="wx-grid wx-fade-in">
-          <view wx:for="{{series}}" wx:key="_id" class="wx-series" hover-class="wx-press" bindtap="openSeries" data-id="{{item._id}}">
-            <view class="wx-img"><wimg src="{{item.cover}}" mode="aspectFill" lazy /></view>
+          <!-- 售罄的系列排在最后，图置灰、左上角带角标；点进去还能看已入藏的那些 -->
+          <view wx:for="{{series}}" wx:key="_id" class="wx-series {{item.onSaleCount ? '' : 'is-sold'}}" hover-class="wx-press" bindtap="openSeries" data-id="{{item._id}}">
+            <view class="wx-img">
+              <wimg class="wx-series-img" src="{{item.cover}}" mode="aspectFill" lazy />
+              <view wx:if="{{!item.onSaleCount}}" class="wx-card-badge">已售罄</view>
+            </view>
             <view class="wx-card-l">
               <view wx:if="{{item.familyName}}" class="wx-caption">{{item.familyName}}</view>
               <view class="wx-small">{{item.name}}</view>
-              <view class="wx-caption wx-series-count">{{item.onSaleCount ? '在售 ' + item.onSaleCount + ' 件' : '暂时售罄'}}{{item.custom ? ' · 可定制' : ''}}</view>
+              <view wx:if="{{item.onSaleCount || item.custom}}" class="wx-caption wx-series-count">{{item.onSaleCount ? '在售 ' + item.onSaleCount + ' 件' + (item.custom ? ' · 可定制' : '') : (item.custom ? '可定制' : '')}}</view>
               <view wx:if="{{item.priceText}}" class="wx-price">{{item.priceText}}{{item.onSaleCount > 1 ? ' 起' : ''}}</view>
             </view>
           </view>
@@ -53,8 +57,8 @@
 
         <view wx:else class="wx-empty wx-fade-in">
           <wicon name="grid" size="56" class="wx-empty-ic" />
-          <view class="wx-h2">{{familyId ? '这个系列下还没有商品' : '商品正在整理'}}</view>
-          <view class="wx-p">{{familyId ? '回到「全部」看看别的系列。' : '新的商品入档之后，会出现在这里。'}}</view>
+          <view class="wx-h2">{{familyId ? '这个分类下还没有系列' : '系列正在整理'}}</view>
+          <view class="wx-p">{{familyId ? '回到「全部」看看别的分类。' : '新的系列入档之后，会出现在这里。'}}</view>
         </view>
       </view>
     </view>

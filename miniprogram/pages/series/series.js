@@ -1,5 +1,5 @@
-// 商品详情：商品的介绍 + 这个商品下的所有单件，可以按材质筛。
-// 商品在数据里叫 series（器型），系列（families）是它上面的分组。
+// 系列详情：系列的介绍 + 这个系列下的所有单件，可以按材质筛。
+// 系列在数据里叫 series（商家端叫器型），families 是它上面的分类（商家端叫系列）。
 const { createPage } = require("../../utils/page");
 const go = require("../../utils/nav");
 const { decorate } = require("../../utils/piece");

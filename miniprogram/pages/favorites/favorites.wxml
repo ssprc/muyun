@@ -1,5 +1,5 @@
 <view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px;">
-  <nav back title="商品收藏" />
+  <nav back title="作品收藏" />
   <view class="wx-clip">
     <view class="wx-body">
       <view wx:if="{{pieces.length}}" class="wx-grid wx-fav-grid wx-fade-in">

@@ -39,7 +39,7 @@ exports.main = async (event) => {
   }
   if (d.seriesId) {
     const { data: series } = await db.collection("series").doc(d.seriesId).get().catch(() => ({ data: null }));
-    if (!series) return fail("INVALID", "请选择商品");
+    if (!series) return fail("INVALID", "请选择器型");
   }
   if (d.materialId) {
     const { data: material } = await db.collection("materials").doc(d.materialId).get().catch(() => ({ data: null }));

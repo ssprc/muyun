@@ -345,7 +345,7 @@ const DAY = 24 * 3600 * 1000;
       const res = await w.call(name);
       assert.deepStrictEqual(res[key], [], `${name} 在空集合上应返回空列表`);
     }
-    // 新加的系列、材质两个集合还没建时，商品页照样能打开
+    // 新加的系列、材质两个集合还没建时，系列页照样能打开
     assert.deepStrictEqual((await w.call("getSeries")).families, []);
     await failsWith(w.call("getSeriesDetail", { id: "nope" }), "NOT_FOUND");
     assert.strictEqual((await w.call("getUser")).user.nickName, "");
@@ -377,9 +377,9 @@ const DAY = 24 * 3600 * 1000;
     for (const b of banners.slice(1)) assert.strictEqual((await w.call("getPiece", { id: b.linkId })).piece.no, b.linkId.slice(2), "轮播图链接的作品存在");
     const listed = await w.call("getSeries");
     assert.strictEqual(listed.series.length, 4);
-    // 系列和材质库也写进去了：商品能对上所属的系列，材质带着材质码
+    // 系列和材质库也写进去了：器型能对上所属的系列，材质带着材质码
     assert.deepStrictEqual(listed.families.map((f) => f.name), ["红木×文玩", "红木×热植"]);
-    assert.deepStrictEqual(listed.series.filter((s) => s.familyName === "红木×文玩").map((s) => s.name), ["茶则", "镇纸", "香插"], "商品对上了所属的系列");
+    assert.deepStrictEqual(listed.series.filter((s) => s.familyName === "红木×文玩").map((s) => s.name), ["茶则", "镇纸", "香插"], "器型对上了所属的系列");
     // 材质按材质库里的顺序排。No. 0001 没上架是隐藏，材质是微凹黄檀，不算进去
     assert.strictEqual((await w.call("getSeriesDetail", { id: "s-guibeizhu" })).materials.map((m) => `${m.name}×${m.count}`).join(","), "大红酸枝×2");
     // 演示里等认领的两件，用种子里的认领码能认领
@@ -411,13 +411,13 @@ const DAY = 24 * 3600 * 1000;
     pieces.forEach((p) => noLeak(p, "getHome"));
   });
 
-  await test("商品：带系列切换的列表；商品上带所属系列和可定制的材质名；件数和价格区间现算", async () => {
+  await test("系列：带分类切换的列表；系列上带所属分类和可定制的材质名；件数和价格区间现算", async () => {
     const w = world();
     const { families, series } = await w.call("getSeries");
-    assert.deepStrictEqual(families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]], "系列按 sort 排，带着显示中的商品数");
+    assert.deepStrictEqual(families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]], "分类按 sort 排，带着显示中的系列数");
     assert.deepStrictEqual(series.map((s) => s.name), ["龟背竹杯垫", "茶则", "镇纸", "香插"]);
     const leaf = series[0];
-    // 件数不含隐藏的 No. 0001：和商品详情页摆出来的两件对得上
+    // 件数不含隐藏的 No. 0001：和系列详情页摆出来的两件对得上
     assert.deepStrictEqual([leaf.pieceCount, leaf.onSaleCount, leaf.collectedCount, leaf.priceText], [2, 2, 0, "¥148–¥168"]);
     assert.deepStrictEqual([leaf.familyName, leaf.custom, leaf.customMaterials], ["红木×热植", true, ["大红酸枝", "微凹黄檀"]]);
     assert.deepStrictEqual([series[2].onSaleCount, series[2].priceText, series[2].familyName, series[2].customMaterials], [0, "", "红木×文玩", []]);
@@ -571,13 +571,13 @@ const DAY = 24 * 3600 * 1000;
     assert.strictEqual(second.message, "这件作品刚刚被认领，只能查看。", "被抢先的文案对齐需求 §九");
     assert.ok(first.piece.claimAt > 0, "带认领时间");
     noLeak(first.piece, "认领人自己");
-    // 别人：详情页看到「已认领」，没有价格和认领人；首页、商品页都没有它了
+    // 别人：详情页看到「已认领」，没有价格和认领人；首页、系列页都没有它了
     as(w.sdk, "o-buyer2");
     const other = await w.call("getPiece", { id: "p-0007" });
     assert.deepStrictEqual([other.piece.status, other.piece.myClaim, "claimer" in other.piece, "claimAt" in other.piece], ["pendingClaim", false, false, false], "认领人的 openid 不给别人");
     assert.deepStrictEqual((await w.call("getHome")).pieces.map((p) => p.no), ["0005", "0008"], "首页的在售作品里没有它");
     const { series, pieces: listed } = await w.call("getSeriesDetail", { id: "s-guibeizhu" });
-    assert.deepStrictEqual([series.onSaleCount, listed.map((p) => [p.no, p.status])], [1, [["0008", "sale"], ["0007", "pendingClaim"]]], "商品页还摆着它，状态是已认领；在售件数只算在售的");
+    assert.deepStrictEqual([series.onSaleCount, listed.map((p) => [p.no, p.status])], [1, [["0008", "sale"], ["0007", "pendingClaim"]]], "系列页还摆着它，状态是已认领；在售件数只算在售的");
     listed.forEach((p) => noLeak(p, "getSeriesDetail"));
     await failsWith(w.call("claimPiece", { pieceId: "p-0007" }), "ALREADY_CLAIMED");
     const gallery2 = await w.call("getGallery");
@@ -804,8 +804,8 @@ const DAY = 24 * 3600 * 1000;
     }
   });
 
-  // ---------- 目录管理：系列、材质、商品 ----------
-  await test("目录管理：买家调不到；系列的增改删和排序，材质的增改删，商品的增改删；被占用的不能删", async () => {
+  // ---------- 目录管理：系列、材质、器型 ----------
+  await test("目录管理：买家调不到；系列的增改删和排序，材质的增改删，器型的增改删；被占用的不能删", async () => {
     const w = world();
     const first = await w.call("catalog", { action: "list" }, ADMIN);
     assert.deepStrictEqual(first.families.map((f) => [f.name, f.productCount]), [["红木×文玩", 3], ["红木×热植", 1]]);
@@ -813,16 +813,16 @@ const DAY = 24 * 3600 * 1000;
       first.materials.map((m) => [m.name, m.code, m.pieceCount, m.customCount]),
       [["大红酸枝", "DHS", 3, 1], ["微凹黄檀", "WAH", 2, 1], ["交趾黄檀", "JZH", 1, 0]],
     );
-    assert.deepStrictEqual(first.series.map((s) => [s.name, s.familyName]), [["龟背竹杯垫", "红木×热植"], ["茶则", "红木×文玩"], ["镇纸", "红木×文玩"], ["香插", "红木×文玩"]], "商品按 sort 排");
-    const leaf = first.series[0];
+    assert.deepStrictEqual(first.series.map((s) => [s.name, s.familyName]), [["龟背竹杯垫", "红木×热植"], ["茶则", "红木×文玩"], ["镇纸", "红木×文玩"], ["香插", "红木×文玩"]], "器型按 sort 排");
+   const leaf = first.series[0];
     assert.deepStrictEqual([leaf.code, leaf.custom, leaf.customMaterials], ["BJ", true, ["大红酸枝", "微凹黄檀"]]);
     assert.strictEqual(leaf.pieceCount, 2, "件数不含隐藏的 No. 0001，和买家那头的 getSeries 一个口径");
 
-    // 系列：重名不行，下面还有商品的不能删，能改名和排序
+    // 系列：重名不行，下面还有器型的不能删，能改名和排序
     await failsWith(w.call("catalog", { action: "saveFamily", name: "  " }, ADMIN), "INVALID");
     await failsWith(w.call("catalog", { action: "saveFamily", name: "红木×文玩" }, ADMIN), "INVALID");
     const added = await w.call("catalog", { action: "saveFamily", name: "红木×茶器" }, ADMIN);
-    assert.strictEqual(added.families[2].productCount, 0, "新建的系列下还没有商品");
+    assert.strictEqual(added.families[2].productCount, 0, "新建的系列下还没有器型");
     const tea = added.id;
     await failsWith(w.call("catalog", { action: "removeFamily", id: "f-wenwan" }, ADMIN), "INVALID");
     const renamed = await w.call("catalog", { action: "saveFamily", id: tea, name: "红木×茶事" }, ADMIN);
@@ -843,19 +843,19 @@ const DAY = 24 * 3600 * 1000;
     await w.call("catalog", { action: "saveMaterial", id: "m-jzh", name: "交趾黄檀（老料）", code: "JZH" }, ADMIN);
     assert.strictEqual(w.sdk.__.doc("pieces", "p-0003").material, "交趾黄檀（老料）", "作品上的材质名称同步了");
     await failsWith(w.call("catalog", { action: "removeMaterial", id: "m-jzh" }, ADMIN), "INVALID");
-    // 有商品把它列为可定制的材质时也不能删
+    // 有器型把它列为可定制的材质时也不能删
     await w.call("catalog", { action: "saveSeries", id: "s-chaze", name: "茶则", familyId: "f-wenwan", code: "CZ", custom: true, customMaterialIds: [greenId] }, ADMIN);
     assert.deepStrictEqual((await w.call("getSeriesDetail", { id: "s-chaze" })).series.customMaterials, ["绿檀"]);
     await failsWith(w.call("catalog", { action: "removeMaterial", id: greenId }, ADMIN), "INVALID");
     // 关掉「可以定制」再保存：页面可能还带着原来勾的材质，这里不能记下来
     const off = await w.call("catalog", { action: "saveSeries", id: "s-chaze", name: "茶则", familyId: "f-wenwan", code: "CZ", customMaterialIds: [greenId] }, ADMIN);
-    assert.deepStrictEqual([off.series.custom, off.series.customMaterialIds, off.series.customMaterials], [false, [], []], "关掉可定制以后，勾过的材质不再跟着商品");
+    assert.deepStrictEqual([off.series.custom, off.series.customMaterialIds, off.series.customMaterials], [false, [], []], "关掉可定制以后，勾过的材质不再跟着器型");
     assert.strictEqual((await w.call("catalog", { action: "list" }, ADMIN)).materials.find((m) => m._id === greenId).customCount, 0, "材质管理里不再把它算作可定制");
     await w.call("catalog", { action: "removeMaterial", id: greenId }, ADMIN);
     await failsWith(w.call("catalog", { action: "removeMaterial", id: greenId }, ADMIN), "NOT_FOUND");
     await failsWith(w.call("catalog", { action: "saveMaterial", id: "nope", name: "x", code: "X" }, ADMIN), "NOT_FOUND");
 
-    // 商品：名称、系列、品类码都要对；可定制的材质只认材质库里有的；下面还有作品的不能删
+    // 器型：名称、系列、品类码都要对；可定制的材质只认材质库里有的；下面还有作品的不能删
     const base = { action: "saveSeries", name: "杯托", familyId: "f-wenwan", code: "bt", intro: "托住杯子，也托住一滴水", custom: true, customMaterialIds: ["m-wah", "nope"], listed: false };
     await failsWith(w.call("catalog", { ...base, name: " " }, ADMIN), "INVALID");
     await failsWith(w.call("catalog", { ...base, familyId: "nope" }, ADMIN), "INVALID");
@@ -865,7 +865,7 @@ const DAY = 24 * 3600 * 1000;
       [made.series.name, made.series.code, made.series.listed, made.series.custom, made.series.customMaterials, made.series.familyName, made.series.sort],
       ["杯托", "BT", false, true, ["微凹黄檀"], "红木×文玩", 5],
     );
-    // 买家那头：没显示的商品不出现；显示以后，系列里的商品数跟着变。系列的先后按刚才排的顺序
+    // 买家那头：没显示的器型不出现；显示以后，系列里的器型数跟着变。系列的先后按刚才排的顺序
     const shop = await w.call("getSeries");
     assert.deepStrictEqual([shop.families.map((f) => [f.name, f.productCount]), shop.series.map((s) => s.name)], [[["红木×热植", 1], ["红木×文玩", 3]], ["龟背竹杯垫", "茶则", "镇纸", "香插"]]);
     await w.call("catalog", { ...base, id: made.id, listed: true }, ADMIN);
@@ -880,7 +880,7 @@ const DAY = 24 * 3600 * 1000;
 
   await test("目录管理：旧环境第一次打开工作台时补齐新结构（建集合、录材质、补品类码），重跑不重复", async () => {
     const w = world({ withSeed: false });
-    // 加新字段之前的环境：没有系列和材质两个集合，商品没有系列和品类码，作品没有材质和溯源码
+    // 加新字段之前的环境：没有系列和材质两个集合，器型没有系列和品类码，作品没有材质和溯源码
     const strip = (row, keys) => {
       const copy = clone(row);
       keys.forEach((k) => delete copy[k]);
@@ -895,7 +895,7 @@ const DAY = 24 * 3600 * 1000;
     assert.deepStrictEqual([w.sdk.__.tables.has("families"), w.sdk.__.tables.has("materials")], [true, true], "两个新集合建出来了");
     assert.deepStrictEqual(first.families, [], "系列要商家自己建");
     assert.deepStrictEqual(first.materials.map((m) => [m.name, m.code, m.pieceCount]), [["微凹黄檀", "M1", 2], ["交趾黄檀", "M2", 1], ["大红酸枝", "M3", 3]], "已有作品用到的材质按出现的顺序录进材质库");
-    assert.deepStrictEqual(first.series.map((s) => [s.code, s.familyName]), [["P1", ""], ["P2", ""], ["P3", ""], ["P4", ""]], "没有品类码的商品补了占位码，还没归到系列里");
+    assert.deepStrictEqual(first.series.map((s) => [s.code, s.familyName]), [["P1", ""], ["P2", ""], ["P3", ""], ["P4", ""]], "没有品类码的器型补了占位码，还没归到系列里");
     assert.strictEqual(w.sdk.__.doc("pieces", "p-0003").materialId, first.materials[1]._id, "旧作品的材质对上了材质库");
 
     // 重跑：已有的不动，不重复录
@@ -906,17 +906,17 @@ const DAY = 24 * 3600 * 1000;
     const trace = await w.call("catalog", { action: "trace", seriesId: "s-guibeizhu", materialId: first.materials[0]._id, madeOn: "2026.12.16" }, ADMIN);
     assert.deepStrictEqual([trace.code, trace.seq], ["P1-M1-261216-01", 1]);
 
-    // 已经有占位码的商品，又来一个没码的：补出来的码不能和已有的撞上，这一轮里几个没码的之间也不能撞
+    // 已经有占位码的器型，又来一个没码的：补出来的码不能和已有的撞上，这一轮里几个没码的之间也不能撞
     ["s-chaze", "s-xiangcha"].forEach((id) => delete w.sdk.__.doc("series", id).code);
     w.sdk.__.doc("series", "s-zhenzhi").code = "P2";
     const more = await w.call("catalog", { action: "list" }, ADMIN);
     assert.deepStrictEqual(more.series.map((s) => s.code), ["P1", "P3", "P2", "P4"], "避开了已经在用的 P1、P2");
-    assert.strictEqual(new Set(more.series.map((s) => s.code)).size, 4, "几个商品的品类码没有重复");
+    assert.strictEqual(new Set(more.series.map((s) => s.code)).size, 4, "几个器型的品类码没有重复");
   });
 
   await test("轮播图管理：列表按 sort 排并带跳转目标的名字；新建要传图、排到末尾；编辑换图时删旧图；排序、删除（连云存储里的图一起删）；首页只显示启用的", async () => {
     const w = world();
-    // 种子里三张图的 linkId 是占位符，对不上任何商品或作品：名字是空的
+    // 种子里三张图的 linkId 是占位符，对不上任何器型或作品：名字是空的
     const first = await w.call("catalog", { action: "listBanners" }, ADMIN);
     assert.deepStrictEqual(first.banners.map((b) => [b._id, b.title, b.linkType, b.linkName]), [["b-1", "龟背竹杯垫", "series", ""], ["b-2", "双色 · No. 0007", "piece", ""], ["b-3", "茶则 · 一叶", "piece", ""]]);
 
@@ -926,7 +926,7 @@ const DAY = 24 * 3600 * 1000;
     await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "nope" }, ADMIN), "INVALID");
     await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "piece" }, ADMIN), "INVALID");
     await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "piece", linkId: "nope" }, ADMIN), "INVALID");
-    // 商品的 id 不是作品的 id
+    // 器型的 id 不是作品的 id
     await failsWith(w.call("catalog", { action: "saveBanner", ...img, linkType: "series", linkId: "p-0007" }, ADMIN), "INVALID");
 
     // 新建：排到末尾；停用的首页不显示，启用以后才出现
@@ -942,7 +942,7 @@ const DAY = 24 * 3600 * 1000;
     assert.strictEqual((await w.call("getHome")).banners.length, 4, "启用以后首页才显示");
     assert.strictEqual(w.sdk.__.files.has("banners/1-1.jpg"), true, "图没换就不删云存储里的图");
 
-    // 编辑：改成跳商品，标题超长截到 20 字；没传 enabled 保持原样；目标不存在会被拦下，原来的不动
+    // 编辑：改成跳器型，标题超长截到 20 字；没传 enabled 保持原样；目标不存在会被拦下，原来的不动
     const renamed = await w.call("catalog", { action: "saveBanner", id, image: fileID, title: "一二三四五六七八九十一二三四五六七八九十廿一", linkType: "series", linkId: "s-guibeizhu" }, ADMIN);
     assert.deepStrictEqual([doc().title, doc().subtitle, doc().linkType, doc().linkId, doc().enabled], ["一二三四五六七八九十一二三四五六七八九十", "", "series", "s-guibeizhu", true]);
     assert.strictEqual(renamed.banners[3].linkName, "龟背竹杯垫");
@@ -980,7 +980,7 @@ const DAY = 24 * 3600 * 1000;
     assert.deepStrictEqual(await preview({ seriesId: "s-chaze", materialId: "m-wah", madeOn: day }), { ok: true, code: "CZ-WAH-261216-01", seq: 1 });
     assert.deepStrictEqual(await preview({ seriesId: "s-guibeizhu", materialId: "m-wah", madeOn: "2026.10.12" }), { ok: true, code: "BJ-WAH-261012-02", seq: 2 }, "那天已经有一件，接着数");
     assert.strictEqual((await preview({ seriesId: "s-chaze", materialId: "m-wah", madeOn: "2026.10.16", excludeId: "p-0005" })).seq, 1, "正在编辑的那件不算进当天的数");
-    assert.strictEqual((await preview({ seriesId: "nope", materialId: "m-wah", madeOn: day })).code, "", "商品或材质对不上时生成不了");
+    assert.strictEqual((await preview({ seriesId: "nope", materialId: "m-wah", madeOn: day })).code, "", "器型或材质对不上时生成不了");
 
     const base = { name: "茶则 · 素", seriesId: "s-chaze", highlight: "素面，刀痕清晰", images: ["cloud://env/pieces/x/01.jpg", "cloud://env/pieces/x/02.jpg"] };
     // 没填溯源码：自动生成，材质名称同步过来
@@ -1015,7 +1015,7 @@ const DAY = 24 * 3600 * 1000;
     const { piece: cleared } = await w.call("updatePiece", { id: two._id, patch: { traceCode: "" } }, ADMIN);
     assert.deepStrictEqual([cleared.traceCode, cleared.seqOfDay], ["", 0], "溯源码可以清空");
 
-    // 商品页的材质筛选数据：按材质各有多少件，隐藏的（微凹黄檀那件 No. 0001）不算
+    // 系列页的材质筛选数据：按材质各有多少件，隐藏的（微凹黄檀那件 No. 0001）不算
     const detail = await w.call("getSeriesDetail", { id: "s-guibeizhu" });
     assert.deepStrictEqual(detail.materials.map((m) => [m.name, m.count]), [["大红酸枝", 2], ["交趾黄檀", 1]]);
   });
@@ -1424,7 +1424,7 @@ const DAY = 24 * 3600 * 1000;
     assert.ok(Buffer.from(parts[2].image_url.url.split(",")[1], "base64").toString().endsWith("three"), "图的内容原样带过去");
     assert.strictEqual(parts[3].type, "text");
     const prompt = parts[3].text;
-    assert.ok(prompt.includes("名称：龟背竹杯垫 · 双色") && prompt.includes("材质：大红酸枝") && prompt.includes("商品：龟背竹杯垫"), "带上商家填了的信息，前后的空格去掉了");
+    assert.ok(prompt.includes("名称：龟背竹杯垫 · 双色") && prompt.includes("材质：大红酸枝") && prompt.includes("系列：龟背竹杯垫"), "带上商家填了的信息，前后的空格去掉了");
     assert.ok(prompt.includes("第一张是作品的正面，第二张是反面"), "告诉模型图片的正反面顺序");
     assert.ok(!prompt.includes("工艺"), "没填的不提");
     assert.ok(!("junk" in req.body), "调用时多带的字段不会转给模型");

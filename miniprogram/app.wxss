@@ -477,7 +477,7 @@ view, button { transition: opacity var(--t-fast) var(--ease); }
 .wx-skel-line { height: 16px; margin-top: 12px; }
 .wx-skel-line.w60 { width: 60%; }
 .wx-skel-line.w40 { width: 40%; }
-/* 骨架屏的积木。展柜里的通栏图（商品封面、单件首图）和入藏页的方图就是深色展柜的底，不放 shimmer */
+/* 骨架屏的积木。展柜里的通栏图（系列封面、作品首图）和入藏页的方图就是深色展柜的底，不放 shimmer */
 .wx-skel-line.sm { height: 12px; margin-top: 8px; }
 .wx-skel-label { width: 28px; height: 18px; }
 .wx-skel-title { width: 60%; height: 24px; margin-top: 8px; }
@@ -587,7 +587,7 @@ view, button { transition: opacity var(--t-fast) var(--ease); }
 /* 选中的页签：文字变深，短横从中间展开，压在分隔线上 */
 .wx-ftab.is-on { color: var(--ink); }
 .wx-ftab.is-on::after { transform: scaleX(1); }
-/* 页签放不下时放进横向滚动区（我的订单、商品页的系列切换和材质筛选都用） */
+/* 页签放不下时放进横向滚动区（我的订单、系列页的分类切换和材质筛选都用） */
 .wx-filter-scroll { width: 100%; white-space: nowrap; }
 /* 线画在里面：这个条在一个横向滚动区里，画在外面会被滚动区裁掉 */
 .wx-filter-tabs { display: inline-flex; padding: 0 20px; box-shadow: inset 0 -0.5px 0 var(--line); }

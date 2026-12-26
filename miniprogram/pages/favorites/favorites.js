@@ -1,4 +1,4 @@
-// 商品收藏：收藏过的单件。
+// 作品收藏：收藏过的单件。
 const { createPage, toast } = require("../../utils/page");
 const go = require("../../utils/nav");
 const { decorate } = require("../../utils/piece");

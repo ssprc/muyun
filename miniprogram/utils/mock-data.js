@@ -2,7 +2,7 @@
 // 产品图是演示占位图（images/ 里的 AI 生成图），正式使用时换成实拍图。
 // 价格单位是分：16800 = ¥168。结构见项目根目录的《数据库设计.md》。
 module.exports = {
-  // 系列：商品页顶部按它切换，一个系列下有若干商品
+  // 分类（买家端叫「分类」，商家端叫系列）：系列页顶部按它切换，一个分类下有若干系列（数据里的 series，商家端叫器型）
   families: [
     { _id: "f-wenwan", name: "红木×文玩", sort: 1 },
     { _id: "f-rezhi", name: "红木×热植", sort: 2 },
@@ -15,8 +15,8 @@ module.exports = {
     { _id: "m-jzh", name: "交趾黄檀", code: "JZH", sort: 3 },
   ],
 
-  // 商品（数据里叫 series）：一个器型。familyId 是所属系列，code 是品类码，进溯源码；
-  // custom 和 customMaterialIds 是「可定制」和能做的材质。商品页看到的是这一级
+  // 系列（数据里叫 series，商家端叫器型）：一个器型。familyId 是所属分类，code 是品类码，进溯源码；
+  // custom 和 customMaterialIds 是「可定制」和能做的材质。买家端「系列」页看到的是这一级
   series: [
     {
       _id: "s-guibeizhu", name: "龟背竹杯垫", familyId: "f-rezhi", code: "BJ", listed: true, custom: true, customMaterialIds: ["m-dhs", "m-wah"],

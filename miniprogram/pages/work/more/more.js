@@ -1,4 +1,4 @@
-// 商家 · 更多：目录管理的入口（系列、商品、材质、轮播图）、界面风格、切回买家模式。商家模式的一个根页。
+// 商家 · 更多：目录管理的入口（系列、器型、材质、轮播图）、界面风格、切回买家模式。商家模式的一个根页。
 const { createPage } = require("../../../utils/page");
 const go = require("../../../utils/nav");
 const { setTheme } = require("../../../utils/theme");

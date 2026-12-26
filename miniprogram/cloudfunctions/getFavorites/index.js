@@ -5,7 +5,7 @@ const _ = db.command;
 
 const statusOf = (p) => (p.owner ? "claimed" : p.claimer ? "pendingClaim" : p.soldAt || p.orderId ? "sold" : p.onSale && p.priceFen > 0 ? "sale" : "hidden");
 
-// 商品收藏列表：最近收藏的在前。下架的作品不摆（作品没了、或看不到的，点进去是「没有找到」）
+// 作品收藏列表：最近收藏的在前。下架的作品不摆（作品没了、或看不到的，点进去是「没有找到」）
 exports.main = async () => {
   const { OPENID } = cloud.getWXContext();
   const { data: favs } = await db.collection("favorites").where({ user: OPENID }).orderBy("createdAt", "desc").limit(200).get();

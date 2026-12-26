@@ -1,4 +1,4 @@
-// 商家 · 新建 / 编辑商品（数据里的 series）：名称、所属系列、品类码、介绍、封面、是否在商品页显示、可定制的材质。
+// 商家 · 新建 / 编辑器型（数据里的 series，买家端叫「系列」）：名称、所属系列、品类码、介绍、封面、是否在系列页显示、可定制的材质。
 // 只在第一次进来时读数据：从别的页面回来时不冲掉没保存的修改。
 const { call, uploadImage } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
@@ -42,7 +42,7 @@ createPage({
       const { families, materials, series } = await call("catalog", { action: "list" });
       const s = this.id ? series.find((x) => x._id === this.id) : null;
       if (this.id && !s) {
-        toast("没有找到这个商品");
+        toast("没有找到这个器型");
         return;
       }
       // 所属系列：编辑时是原来的，新建时默认第一个
@@ -65,7 +65,7 @@ createPage({
         loaded: true,
       });
     } catch (e) {
-      toast((e && e.message) || "商品加载失败");
+      toast((e && e.message) || "器型加载失败");
     }
   },
 
@@ -125,7 +125,7 @@ createPage({
   },
 
   validate() {
-    if (!this.data.form.name.trim()) return "请填写商品名称";
+    if (!this.data.form.name.trim()) return "请填写器型名称";
     if (this.data.code && !CODE.test(this.data.code)) return "品类码是 1 到 4 位字母或数字";
     return "";
   },
@@ -162,10 +162,10 @@ createPage({
     }
   },
 
-  // 下面还有作品的商品不能删，所以这个按钮只在没有作品时出现
+  // 下面还有作品的器型不能删，所以这个按钮只在没有作品时出现
   remove() {
     wx.showModal({
-      title: "删除商品",
+      title: "删除器型",
       content: `确定删除「${this.data.form.name}」吗？`,
       confirmColor: "#B3261E",
       success: async (res) => {

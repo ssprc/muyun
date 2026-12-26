@@ -1,7 +1,7 @@
 // 商家 · 新建 / 编辑档案。保存后显示编号、认领码和溯源码；随货档案卡上现在只印溯源码，买家在小程序里认领。
 // 每件拍正面、反面两张图：点格子可以拍照，也可以从相册选。
 // 「AI 写简介」把作品图交给云函数 writeIntro（它去问豆包），拿回亮点和物语的草稿填进表单。
-// 溯源码跟着商品、材质、生产日期自动算（云函数 catalog 的 trace）；商家手改过以后就不再自动变。
+// 溯源码跟着器型、材质、生产日期自动算（云函数 catalog 的 trace）；商家手改过以后就不再自动变。
 const { call, uploadImage } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -26,7 +26,7 @@ const mdTime = (ts) => {
 createPage({
   data: {
     id: "",
-    // 系列和商品是两级选择：先选系列，商品列表跟着换成这个系列下的
+    // 系列和器型是两级选择：先选系列，器型列表跟着换成这个系列下的
     families: [],
     familyNames: [],
     familyIndex: 0,
@@ -47,7 +47,7 @@ createPage({
     madeOn: "",
     madeOnPicker: "",
     todayPicker: "",
-    // 溯源码：traceAuto 为真时跟着商品、材质、日期自动变
+    // 溯源码：traceAuto 为真时跟着器型、材质、日期自动变
     traceCode: "",
     traceAuto: true,
     form: emptyForm(),
@@ -83,7 +83,7 @@ createPage({
     this.load();
   },
 
-  // 目录（系列、商品、材质）和正在编辑的那件一起读回来，再把选择器、日期、溯源码对上。
+  // 目录（系列、器型、材质）和正在编辑的那件一起读回来，再把选择器、日期、溯源码对上。
   // 每次回到这个页面都会跑：从系列管理、材质管理回来以后，新加的要能选到
   async load() {
     const today = fmt.date(Date.now());
@@ -103,7 +103,7 @@ createPage({
         this.ready = true;
       }
 
-      // 选中的商品：编辑时是这件作品所属的，否则沿用上次的，再不然是所选系列（或第一个系列）下的第一个
+      // 选中的器型：编辑时是这件作品所属的，否则沿用上次的，再不然是所选系列（或第一个系列）下的第一个
       const familyOf = (id) => series.find((s) => s._id === id);
       let seriesId = piece ? piece.seriesId : this.data.seriesId;
       let familyId = familyOf(seriesId) ? familyOf(seriesId).familyId : this.data.familyId || (families.length ? families[0]._id : "");
@@ -173,7 +173,7 @@ createPage({
     }
   },
 
-  // 选择器里选了哪个系列：商品换成这个系列下的
+  // 选择器里选了哪个系列：器型换成这个系列下的
   onFamily(e) {
     const f = this.data.families[Number(e.detail.value) || 0];
     if (!f) return;
@@ -181,7 +181,7 @@ createPage({
     this.setData({ familyId: f._id, seriesId: first ? first._id : "" }, () => this.afterPick());
   },
 
-  // 选择器里选了哪个商品
+  // 选择器里选了哪个器型
   onSeries(e) {
     const s = this.data.series[Number(e.detail.value) || 0];
     if (!s) return;
@@ -224,7 +224,7 @@ createPage({
     this.setData(next);
   },
 
-  // 溯源码跟着商品、材质、日期重算。连着改了几次时，只认最后一次的结果
+  // 溯源码跟着器型、材质、日期重算。连着改了几次时，只认最后一次的结果
   async refreshTrace() {
     if (!this.data.traceAuto) return;
     const seq = (this.traceSeq = (this.traceSeq || 0) + 1);
@@ -330,7 +330,7 @@ createPage({
   validate() {
     const f = this.data.form;
     if (!this.data.families.length) return "还没有系列，先去系列管理里建一个";
-    if (!this.data.seriesId) return this.data.series.length ? "请选择商品" : "这个系列下还没有商品，先去商品管理里建一个";
+    if (!this.data.seriesId) return this.data.series.length ? "请选择器型" : "这个系列下还没有器型，先去器型管理里建一个";
     if (!this.data.front) return "请添加正面图";
     if (!this.data.back) return "请添加反面图";
     if (!f.name.trim()) return "请填写名称";
@@ -378,7 +378,7 @@ createPage({
     }
   },
 
-  // 再录一件：系列、商品、材质留着（一般是同一批），其余清空
+  // 再录一件：系列、器型、材质留着（一般是同一批），其余清空
   again() {
     this.id = "";
     this.ready = false;

@@ -9,9 +9,9 @@ const yuan = (fen) => {
   return n % 100 ? `${Math.floor(n / 100)}.${String(n % 100).padStart(2, "0").replace(/0$/, "")}` : String(Math.floor(n / 100));
 };
 
-// 商品页要两样：顶部的系列切换（families），和每个系列下的商品。件数、已入藏件数、价格区间、可定制的材质名都现算。
-// 件数不含下架的，和商品详情页摆出来的列表对得上；catalog 和 mock 里算件数也是这个口径。
-// 界面上的叫法：系列是最上面的分组，商品是器型（数据里的 series）。
+// 系列页要两样：顶部的分类切换（families），和每个分类下的系列。件数、已入藏件数、价格区间、可定制的材质名都现算。
+// 件数不含下架的，和系列详情页摆出来的列表对得上；catalog 和 mock 里算件数也是这个口径。
+// 界面上的叫法：买家端把数据里的 series 叫「系列」（商家端叫器型），families 是最外层的分类（商家端叫系列）。
 // families、materials 是后加的集合，还没建时按空的算。
 exports.main = async () => {
   const [series, pieces, families, materials] = await Promise.all([
