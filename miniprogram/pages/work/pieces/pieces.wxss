@@ -4,6 +4,12 @@
 .wx-claimer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .wx-claimer-avatar { flex: none; width: 24px; height: 24px; border-radius: 999px; background: var(--vitrine); }
 
-/* 列表行里的操作按钮：一排小文字按钮，靠右对齐 */
-.wx-row-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
-.wx-row-acts .wx-btn-text { min-height: 36px; font-size: 13px; }
+/* 认领人那一行加粗，比其它行的小字大一号，真机上看得清是谁 */
+.wx-claimer-name { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+
+/* 行内的一键操作：文字链风格，复用 .wx-act 的尺寸（可点高度 44pt）。入口是 view 不是 button：owner 真机上嵌在可点行里的 button 点不到。
+   两个操作并排靠右，右列窄了就换行 */
+.wx-row-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; margin-top: 2px; }
+.wx-row-acts .wx-act { padding: 0 2px; color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 4px; white-space: nowrap; }
+.wx-row-acts .wx-act.is-primary { color: var(--accent); }
+.wx-row-acts .wx-act.is-danger { color: var(--danger); }

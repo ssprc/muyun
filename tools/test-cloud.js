@@ -586,6 +586,7 @@ const DAY = 24 * 3600 * 1000;
     as(w.sdk, "o-buyer");
     const { claiming } = await w.call("getGallery");
     assert.deepStrictEqual(claiming.map((p) => p.no), ["0007"]);
+    assert.strictEqual(claiming[0].myClaim, true, "认领人自己的视角带 myClaim，卡片显示「待商家确认」");
     noLeak(claiming[0], "getGallery 认领中");
     const mine = await w.call("getPiece", { id: "p-0007" });
     assert.deepStrictEqual([mine.piece.myClaim, mine.piece.claimer], [true, "o-buyer"]);
@@ -671,11 +672,21 @@ const DAY = 24 * 3600 * 1000;
     assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0008" }, LIMIT)).ok, true, "撤销认领后名额释放");
   });
 
-  await test("署名：认领时填了就存成认领人的昵称；没填不动", async () => {
+  await test("署名：认领时填了就存成认领人的昵称；没填不动；入藏后详情展签带藏家署名", async () => {
     const w = world();
     await w.call("claimPiece", { pieceId: "p-0007", name: "晚舟" });
     const row = (await w.call("listPieces", {}, ADMIN)).pieces.find((p) => p.no === "0007");
     assert.strictEqual(row.claimerName, "晚舟", "没有档案的用户，认领时顺手建了一条");
+    // 确认入藏以后，详情的展签带「藏家署名 · 入藏日期」：署名公开可见，不带微信身份
+    await w.call("claimAdmin", { action: "confirm", id: "p-0007" }, ADMIN);
+    const mine = await w.call("getPiece", { id: "p-0007" });
+    assert.deepStrictEqual([mine.piece.status, mine.piece.ownerName, mine.piece.claimedAt > ""], ["claimed", "晚舟", true]);
+    noLeak(mine.piece, "getPiece（已入藏）");
+    as(w.sdk, "o-buyer2");
+    const others = await w.call("getPiece", { id: "p-0007" });
+    assert.deepStrictEqual([others.piece.ownerName, "claimer" in others.piece], ["晚舟", false], "别人也看得到署名，看不到认领人 openid");
+    as(w.sdk, "o-buyer");
+    // 撤销入藏再认领：不填署名不改昵称
     await w.call("claimAdmin", { action: "revoke", id: "p-0007" }, ADMIN);
     await w.call("claimPiece", { pieceId: "p-0007" });
     const again = (await w.call("listPieces", {}, ADMIN)).pieces.find((p) => p.no === "0007");
@@ -710,13 +721,41 @@ const DAY = 24 * 3600 * 1000;
       w.sdk.__.create("pieces").set(id, doc);
     }
     const first = await w.call("claimAdmin", { action: "backfill" }, ADMIN);
-    assert.deepStrictEqual([first.total, first.filled], [6, 2]);
+    // 写了 5 件：补字段的 2 件（0005、0007 在售，不标已售），加上老形态线下已售被标成已售的 3 件（0001、0003、0006）
+    assert.deepStrictEqual([first.total, first.filled, first.markedSold], [6, 5, 3]);
     const filled = w.sdk.__.doc("pieces", "p-0007");
-    assert.deepStrictEqual([filled.claimer, filled.claimAt, filled.soldAt], ["", "", ""]);
+    assert.deepStrictEqual([filled.claimer, filled.claimAt, filled.soldAt], ["", "", ""], "在售的只补字段，不标已售");
     const again = await w.call("claimAdmin", { action: "backfill" }, ADMIN);
-    assert.strictEqual(again.filled, 0, "重跑不再写");
+    assert.deepStrictEqual([again.filled, again.markedSold], [0, 0], "重跑不再写");
     // 补齐以后条件更新匹配得到空值
     assert.strictEqual((await w.call("claimPiece", { pieceId: "p-0007" })).ok, true);
+  });
+
+  await test("backfill 把老形态的「线下已售」标成已售：详情能看、品类不再被藏空；再跑数据不变", async () => {
+    const w = world();
+    const doc = (id) => w.sdk.__.doc("pieces", id);
+    // 种子 No.0001 / 0003 / 0006 是老形态的线下已售：没上架、没主人、没锁订单、soldAt 是空的
+    await failsWith(w.call("getPiece", { id: "p-0001" }), "NOT_FOUND", "补之前按新状态表是隐藏，详情打不开");
+    const first = await w.call("claimAdmin", { action: "backfill" }, ADMIN);
+    assert.deepStrictEqual([first.total, first.filled, first.markedSold], [6, 3, 3], "只写这三件，都标成已售");
+    assert.deepStrictEqual([doc("p-0001").soldAt, doc("p-0003").soldAt, doc("p-0006").soldAt], ["2026.09.28", "2026.10.05", "2026.10.18"], "soldAt 记入档日期");
+    // 公开显示「已售出」；详情能看了，品类里也摆回来了，排在在售的后面
+    assert.strictEqual((await w.call("getPiece", { id: "p-0001" })).piece.status, "sold");
+    const { pieces: listed } = await w.call("getSeriesDetail", { id: "s-guibeizhu" });
+    assert.deepStrictEqual(listed.map((p) => [p.no, p.status]), [["0007", "sale"], ["0008", "sale"], ["0001", "sold"]]);
+    // 在售的不受影响
+    assert.strictEqual((await w.call("getPiece", { id: "p-0007" })).piece.status, "sale");
+    // 再跑一次：什么都不写，日期也没被改掉
+    const again = await w.call("claimAdmin", { action: "backfill" }, ADMIN);
+    assert.deepStrictEqual([again.filled, again.markedSold], [0, 0]);
+    assert.strictEqual(doc("p-0001").soldAt, "2026.09.28");
+    // 入档日期没有就用生产日期，再没有用今天
+    const todayText = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, ".");
+    const base = doc("p-0006");
+    w.sdk.__.create("pieces").set("p-old-a", { ...base, _id: "p-old-a", no: "0010", archivedAt: "", soldAt: "" });
+    w.sdk.__.create("pieces").set("p-old-b", { ...base, _id: "p-old-b", no: "0011", archivedAt: "", madeOn: "", soldAt: "" });
+    const extra = await w.call("claimAdmin", { action: "backfill" }, ADMIN);
+    assert.deepStrictEqual([extra.filled, extra.markedSold, doc("p-old-a").soldAt, doc("p-old-b").soldAt], [2, 2, "2026.10.18", todayText]);
   });
 
   await test("statusOf：各云函数里的副本一致，五种状态都判得对", async () => {

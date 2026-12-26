@@ -84,6 +84,94 @@ for (const f of files.filter((x) => x.endsWith(".js") && !x.includes(path.join("
   }
 }
 
+// 对象字面量里不要写「键: undefined」（包括「键: cond ? a : undefined」）：wx.* 的 API 拿到值为 undefined 的键，在 iOS 的新基础库上会静默失败
+// （实测 showModal 弹窗不出、回调也不来）。要按条件拼选项对象。比较（x === undefined）不算。
+// 粗扫：先把注释、字符串、正则挖成空格（位置不变），再按 { 前一个记号区分对象字面量和代码块，只在对象字面量里找紧跟在 : 后面的 undefined。
+function undefinedKeys(src) {
+  const code = src.split("");
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (src[k] !== "\n") code[k] = " ";
+  };
+  let prev = "";
+  for (let i = 0; i < src.length; ) {
+    const c = src[i];
+    let end = -1;
+    if (c === "/" && src[i + 1] === "/") end = src.indexOf("\n", i) < 0 ? src.length : src.indexOf("\n", i);
+    else if (c === "/" && src[i + 1] === "*") end = src.indexOf("*/", i + 2) < 0 ? src.length : src.indexOf("*/", i + 2) + 2;
+    else if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+      end = j + 1;
+    } else if (c === "`") {
+      // 模板字符串连 ${ } 里的代码一起挖掉
+      let j = i + 1;
+      while (j < src.length && src[j] !== "`") j += src[j] === "\\" ? 2 : 1;
+      end = j + 1;
+    } else if (c === "/" && "([{,;=:?!&|+-*%^~".includes(prev)) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < src.length && src[j] !== "\n" && (inClass || src[j] !== "/")) {
+        if (src[j] === "[") inClass = true;
+        else if (src[j] === "]") inClass = false;
+        j += src[j] === "\\" ? 2 : 1;
+      }
+      end = j + 1;
+      while (end < src.length && /[a-z]/i.test(src[end])) end += 1;
+    }
+    if (end > 0) {
+      blank(i + 1, end);
+      prev = c;
+      i = end;
+      continue;
+    }
+    if (!/\s/.test(c)) prev = c;
+    i += 1;
+  }
+  const text = code.join("");
+  const hits = [];
+  const stack = [];
+  let last = "";
+  let word = "";
+  for (let i = 0; i < text.length; ) {
+    const c = text[i];
+    if (/\s/.test(c)) {
+      i += 1;
+      continue;
+    }
+    if (c === "{" || c === "}") {
+      // { 前面是运算符 / 括号 / return 这类，它就是对象字面量；前面是 ) } 或 else / do / try，就是代码块
+      const afterExpr = "([{,;=:?!&|+-*%^~/".includes(last) || ["return", "typeof", "void", "new", "in", "of", "yield", "await"].includes(word);
+      if (c === "{") stack.push(afterExpr ? "obj" : "block");
+      else stack.pop();
+      last = c;
+      word = "";
+      i += 1;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(c)) {
+      let j = i;
+      while (j < text.length && /[\w$]/.test(text[j])) j += 1;
+      const w = text.slice(i, j);
+      if (w === "undefined" && last === ":" && stack[stack.length - 1] === "obj") hits.push(i);
+      last = text[j - 1];
+      word = w;
+      i = j;
+      continue;
+    }
+    last = c;
+    word = "";
+    i += 1;
+  }
+  return hits;
+}
+for (const f of files.filter((x) => x.endsWith(".js") && /^(pages|utils|components)\//.test(path.relative(ROOT, x).split(path.sep).join("/")))) {
+  const rel = path.relative(ROOT, f);
+  const src = fs.readFileSync(f, "utf8");
+  for (const at of undefinedKeys(src)) {
+    problem("对象字面量里有「键: undefined」", rel, `第 ${src.slice(0, at).split("\n").length} 行`, "wx.* 的 API 收到 undefined 值的键在 iOS 新基础库上会静默失败，按条件拼选项对象");
+  }
+}
+
 // WXML：事件处理函数要在对应脚本的 Page / Component 配置里；引用的本地图片要存在；静态类名要有样式
 const imageRefs = new Set();
 const allCss = files

@@ -175,8 +175,13 @@
             </block>
           </view>
 
-          <view wx:if="{{canRevoke}}" class="wx-revoke">
-            <button class="wx-btn-text wx-danger-text" hover-class="wx-press" bindtap="revoke">{{revokeAsk.title || '撤销认领'}}</button>
+          <!-- 商家的操作都在这一页，整宽按钮（列表行里不放按钮：部分真机上嵌在可点行里的 button 收不到事件）。
+               认领中：同意认领 + 撤销认领；已入藏：撤销入藏；在售 / 已下架：标记已售；标记过已售的：撤销已售 -->
+          <view wx:if="{{canAgree || canMarkSold || canUnmarkSold || canRevoke}}" class="wx-revoke">
+            <button wx:if="{{canAgree}}" class="wx-btn wx-btn-primary wx-btn-block" hover-class="wx-hover" bindtap="agree">同意认领</button>
+            <button wx:if="{{canMarkSold}}" class="wx-btn wx-btn-quiet wx-btn-block" hover-class="wx-hover" bindtap="markSold">标记已售</button>
+            <button wx:if="{{canUnmarkSold}}" class="wx-btn wx-btn-quiet wx-btn-block" hover-class="wx-hover" bindtap="unmarkSold">撤销已售</button>
+            <button wx:if="{{canRevoke}}" class="wx-btn-text wx-danger-text wx-revoke-text" hover-class="wx-press" bindtap="revoke">{{revokeAsk.title || '撤销认领'}}</button>
           </view>
         </view>
       </block>

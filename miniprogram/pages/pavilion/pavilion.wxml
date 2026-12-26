@@ -1,6 +1,6 @@
 <view class="wx {{theme === 'dark' ? 'theme-dark' : ''}}" style="--foot-pad: {{footPad}}px; --tab-h: {{tabHeight}}px;">
-  <!-- 空馆时不显示标题，只留一句话。加载时先按有内容的样子摆，读出来是空的再换 -->
-  <nav title="{{loading || pieces.length || claiming.length ? '我的展馆' : ''}}" />
+  <!-- 空馆时不显示标题，只留一句话。加载时先按有内容的样子摆，读出来是空的再换。标题带署名：「某某 的展馆」 -->
+  <nav title="{{loading || pieces.length || claiming.length ? (ownerName ? ownerName + ' 的展馆' : '我的展馆') : ''}}" />
   <view class="wx-clip">
     <view class="wx-body">
       <view wx:if="{{!loading && !pieces.length && !claiming.length}}" class="wx-empty">

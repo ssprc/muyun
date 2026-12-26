@@ -1,7 +1,8 @@
 // 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。商家模式的一个根页，底栏是 workbar 组件；
 // 目录管理（系列、商品、材质）的入口在「更多」，新建档案是底栏中间的加号。
 // 状态筛选可以带进来（工作台的「待确认认领」点过来就是 pendingClaim）。
-// 每行的操作：在售的可以「标记已售」；已售的可以「撤销已售」；认领中的显示认领人（头像 + 昵称）和认领时间，可以「确认入藏」「撤销认领」。
+// 行里有一键操作（同意认领 / 撤销认领 / 标记已售 / 撤销已售），编辑页那套操作也都在，两条路都通。
+// 行内的入口用 view 不用 button：owner 的真机上，嵌在可点行里的 button 收不到点击，不嵌在可点 view 里的 button 都通。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -46,15 +47,14 @@ createPage({
     }
   },
 
-  // 右边一列：状态，加一行小字（在售写价格，已售写售出日期，认领中写认领人），认领中再单独一行认领时间，最后是操作
+  // 右边一列：状态，加一行小字（在售写价格，已售写售出日期，认领中写认领人），认领中再单独一行认领时间，最后是行内操作
   decorate(p) {
     const claimerText = p.claimer ? p.claimerName || `未设昵称 · ${p.claimer.slice(-4)}` : "";
+    // 和编辑页的操作一致：在售 / 已下架的「标记已售」，标记过的「撤销已售」；认领中的「同意认领」「撤销认领」
     const actions = [];
-    if (p.status === "sale" || p.status === "hidden") actions.push({ key: "markSold", label: "标记已售" });
-    if (p.soldAt) actions.push({ key: "unmarkSold", label: "撤销已售" });
-    if (p.status === "pendingClaim") {
-      actions.push({ key: "confirm", label: "确认入藏" }, { key: "revoke", label: "撤销认领", danger: true });
-    }
+    if (p.status === "sale" || p.status === "hidden") actions.push({ act: "markSold", label: "标记已售" });
+    if (p.soldAt) actions.push({ act: "unmarkSold", label: "撤销已售" });
+    if (p.status === "pendingClaim") actions.push({ act: "confirm", label: "同意认领", primary: true }, { act: "revoke", label: "撤销认领", danger: true });
     const subText =
       p.status === "sale" ? `¥${fmt.yuan(p.priceFen)}` : p.status === "pendingClaim" ? claimerText : p.status === "sold" && p.soldAt ? `售出 ${p.soldAt}` : p.status === "claimed" ? `入藏 ${p.claimedAt}` : "";
     const claimAtText = p.status === "pendingClaim" ? mdTime(p.claimAt) : "";
@@ -80,9 +80,10 @@ createPage({
     go.workNew(e.currentTarget.dataset.id);
   },
 
-  // 行内的操作按钮。标记/撤销已售直接做；确认入藏和撤销认领先问一句
+  // 行内的一键操作。标记 / 撤销已售直接做；同意认领、撤销认领先弹窗问一句
   run(e) {
     const { id, act } = e.currentTarget.dataset;
+    console.log("[作品操作]", act, id);
     const piece = (this.all || []).find((p) => p._id === id);
     if (!piece) return;
     if (act === "markSold" || act === "unmarkSold") {
@@ -91,10 +92,10 @@ createPage({
     }
     const asks = {
       confirm: {
-        title: "确认入藏",
-        content: `把 No. ${piece.no} 确认入藏给「${piece.claimerText}」？入藏后公开显示「已入藏」，不能再改。`,
-        ok: "确认入藏",
-        done: "已确认入藏",
+        title: "同意认领",
+        content: `同意 No. ${piece.no} 的认领？同意后作品入藏到「${piece.claimerText}」名下，公开显示「已入藏」，不能再改。`,
+        ok: "同意认领",
+        done: "已同意，作品已入藏",
       },
       revoke: {
         title: "撤销认领",
@@ -106,30 +107,41 @@ createPage({
     };
     const ask = asks[act];
     if (!ask) return;
-    wx.showModal({
+    // 选项按条件拼：confirmColor 只在撤销时才给这个键。值为 undefined 的键传给 showModal，iOS 的新基础库会静默失败（弹窗不出、回调也不来）
+    const opts = {
       title: ask.title,
       content: ask.content,
       confirmText: ask.ok,
-      confirmColor: ask.danger ? "#B3261E" : undefined,
-      success: async (res) => {
-        if (!res.confirm) return;
-        this.act(piece, act, ask.done);
+      success: (res) => {
+        if (res.confirm) this.act(piece, act, ask.done);
       },
-    });
+    };
+    if (ask.danger) opts.confirmColor = "#B3261E";
+    wx.showModal(opts);
   },
 
-  // 在途守卫：连点两下「标记已售」，第二下会先成功再失败地各 toast 一次。列表刷回来之前都算忙
+  // 在途守卫：连点两下「标记已售」，第二下会先成功再失败地各 toast 一次。列表刷回来之前都算忙。
+  // 调云函数期间整屏「处理中」：云函数冷启动第一次要两秒多，真机网络稍差就会超时，不遮界面就像点了没反应。
+  // 失败的提示停 2.5 秒并带上原因，一闪而过等于没说
   async act(piece, action, doneText) {
     if (this.actBusy) return;
     this.actBusy = true;
+    wx.showLoading({ title: "处理中", mask: true });
+    let msg = "";
+    let failed = false;
     try {
       await call("claimAdmin", { action, id: piece._id });
-      toast(doneText);
       await this.load();
+      msg = doneText;
     } catch (e) {
-      toast((e && e.message) || "操作没有成功");
+      failed = true;
+      msg = (e && e.message) || "操作没有成功";
     } finally {
+      wx.hideLoading();
       this.actBusy = false;
     }
+    // hideLoading 之后再提示：loading 和 toast 共用一层，谁后出谁顶掉谁
+    if (failed) wx.showToast({ title: msg, icon: "none", duration: 2500 });
+    else toast(msg);
   },
 });

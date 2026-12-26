@@ -1,5 +1,6 @@
-// 商家 · 工作台：进商家模式的落地页。只放「要你处理的事」和入口，不放订单列表——
-// 待发货、待退款点进去是订单页的对应页签；作品的几个数字点进去是作品页（「待确认认领」落在认领中筛选上）。
+// 商家 · 工作台：进商家模式的落地页。只放「要你处理的事」和最高频的一个动作，不放订单列表——
+// 待发货、待退款点进去是订单页的对应页签；作品的四个数字各进作品页的对应筛选（在售 / 认领中 / 已入藏 / 全部），
+// 数字格下面一颗「新建档案」主按钮。目录管理（系列、商品、材质）的入口只在「更多」，这里不再重复一份。
 // 数字都从现有的 listPieces / listOrders 算，不加云函数。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
@@ -99,28 +100,13 @@ createPage({
     go.workOrder(e.currentTarget.dataset.id);
   },
 
-  goPieces() {
-    go.workPieces();
+  // 作品概况的四个数字格：在售 → sale，待确认认领 → pendingClaim，已入藏 → claimed，全部作品 → all
+  goPieces(e) {
+    go.workPieces((e && e.currentTarget && e.currentTarget.dataset.filter) || "");
   },
 
-  // 「待确认认领」：进作品页的认领中筛选
-  goClaims() {
-    go.workPieces("pendingClaim");
-  },
-
+  // 数字格下面的整宽主按钮
   goNew() {
     go.workNew("");
-  },
-
-  goProducts() {
-    go.workProducts();
-  },
-
-  goFamilies() {
-    go.workFamilies();
-  },
-
-  goMaterials() {
-    go.workMaterials();
   },
 });

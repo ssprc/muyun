@@ -498,6 +498,8 @@ const todayCode = () => {
     await failsWith(call("claimAdmin", { action: "confirm", id: "local-0003" }), "STATE");
     await call("claimAdmin", { action: "confirm", id: "local-0005" });
     assert.deepStrictEqual([piece("0005").owner, piece("0005").claimer], ["local-user", ""]);
+    // 入藏后详情展签带藏家署名（主人的昵称）
+    assert.strictEqual((await call("getPiece", { id: "local-0005" })).piece.ownerName, "晚舟");
     await failsWith(call("claimAdmin", { action: "confirm", id: "local-0005" }), "STATE");
     const after = await call("getGallery");
     assert.deepStrictEqual(after.claiming, []);
