@@ -818,6 +818,112 @@ const restartApi = () => {
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
   });
 
+  await test("商家 · 作品管理：关键词即时过滤（名字、编号、认领码、溯源码，不分大小写），页签计数不随关键词变；两种空态", async () => {
+    const { pieces } = await api.call("listPieces");
+    assert.ok(pieces.length >= 6 && pieces.every((x) => x.familyName), "listPieces 每件都带着分类名（seriesId → series.familyId → families）");
+    const p = load("pages/work/pieces/pieces.js");
+    p.onLoad({});
+    p.onShow();
+    await until(() => p.data.list.length === pieces.length);
+    const counts = Object.fromEntries(p.data.tabs.map((t) => [t.key, t.count]));
+    const nos = (xs) => xs.map((x) => x.no);
+
+    // 名字：子串。关键词马上进 data，列表等 200ms 防抖再筛
+    const one = pieces.find((x) => x.no === "0007");
+    p.onKeyword(ev({}, { value: "双色" }));
+    assert.deepStrictEqual([p.data.keyword, nos(p.data.list)], ["双色", nos(pieces)], "敲完第一下列表还没动");
+    await until(() => p.data.list.length < pieces.length);
+    assert.deepStrictEqual(nos(p.data.list), nos(pieces.filter((x) => x.name.includes("双色"))), "按名字筛出 No. 0007");
+    // 溯源码：子串、不分大小写（输小写也搜得到大写的码）
+    p.onKeyword(ev({}, { value: one.traceCode.toLowerCase() }));
+    await until(() => p.data.list.length === 1);
+    assert.deepStrictEqual(nos(p.data.list), ["0007"], "溯源码小写也能搜到");
+    // 编号：把「No. 」和前导零去掉再比，输 7、0007、No. 0007 都是 No. 0007；「搜索」键只是收起键盘，不等防抖
+    for (const q of ["7", "0007", "No. 0007", "no.7"]) {
+      p.onSearchConfirm(ev({}, { value: q }));
+      assert.deepStrictEqual(nos(p.data.list), ["0007"], `编号「${q}」→ No. 0007`);
+    }
+    // 认领码：整串相等（按子串比的话输一个数字会捞出一堆）
+    p.onSearchConfirm(ev({}, { value: one.claimCode }));
+    assert.deepStrictEqual(nos(p.data.list), ["0007"], "认领码 7707 → No. 0007");
+    // 页签计数是全部作品的状态计数，不随关键词变
+    assert.deepStrictEqual(Object.fromEntries(p.data.tabs.map((t) => [t.key, t.count])), counts, "页签计数不随关键词变");
+
+    // 空态一：这个页签有作品、被关键词筛没了
+    p.onSearchConfirm(ev({}, { value: "根本没有这个词" }));
+    assert.deepStrictEqual([p.data.list.length, p.data.emptyFiltered, p.data.loaded], [0, true, true], "有作品但被筛没了");
+    const tpl = wxmlText("pages/work/pieces/pieces.wxml");
+    assert.ok(/wx:if="\{\{emptyFiltered\}\}"[\s\S]*?没有符合的作品[\s\S]*?wx:else[\s\S]*?这里还没有作品/.test(tpl), "两种空态都在模板里，按 emptyFiltered 切换");
+    // 空态二：页签本来就没作品（演示里认领中是 0 件），即使带着关键词也沿用「这里还没有作品」；切页签不清关键词
+    const emptyTab = p.data.tabs.find((t) => t.key !== "all" && t.count === 0);
+    assert.ok(emptyTab, "演示数据里有一个空页签");
+    p.setFilter(ev({ key: emptyTab.key }));
+    assert.deepStrictEqual([p.data.list.length, p.data.emptyFiltered, p.data.keyword], [0, false, "根本没有这个词"], "页签本来是空的不算被筛没；切页签不清关键词");
+    p.setFilter(ev({ key: "all" }));
+    p.clearKeyword();
+    assert.deepStrictEqual([p.data.keyword, nos(p.data.list)], ["", nos(pieces)], "清空关键词回到全部");
+
+    // 分类、器型的选项从作品里去重，按作品里出现的顺序
+    assert.deepStrictEqual(p.familyOptions.map((f) => f.name), [...new Set(pieces.map((x) => x.familyName))], "分类选项按出现顺序去重");
+    assert.deepStrictEqual(p.seriesOptions.map((s) => s.name), [...new Set(pieces.map((x) => x.seriesName))], "器型选项按出现顺序去重");
+    // 筛选面板：打开时带着现在的条件（都是「全部」）；选了分类，器型只列这个分类下的；没点确定列表不动
+    p.openSheet();
+    assert.deepStrictEqual([p.data.sheetVisible, p.data.pickFamilyNames[0], p.data.pickSeriesNames[0], p.data.pickFamilyIndex, p.data.pickSeriesIndex], [true, "全部", "全部", 0, 0]);
+    p.onPickFamily(ev({}, { value: 1 }));
+    const fam = p.familyOptions[0];
+    const inFam = p.seriesOptions.filter((s) => s.familyId === fam._id);
+    assert.deepStrictEqual([p.data.pickFamilyId, p.data.pickSeriesNames], [fam._id, ["全部"].concat(inFam.map((s) => s.name))], "器型选项收窄到这个分类下");
+    assert.ok(inFam.length < p.seriesOptions.length, "这个分类下的器型比全部少，收窄看得出来");
+    assert.deepStrictEqual(nos(p.data.list), nos(pieces), "面板里改的是草稿，列表不动");
+    p.confirmSheet();
+    await until(() => !p.data.sheetVisible, 1000);
+    const famPieces = pieces.filter((x) => x.familyId === fam._id);
+    assert.deepStrictEqual([p.data.familyId, nos(p.data.list), p.data.chips], [fam._id, nos(famPieces), [{ key: "familyId", label: fam.name }]], "确定后按分类筛，底下出一枚标签");
+    // 再选器型：叠加在分类上
+    p.openSheet();
+    assert.strictEqual(p.data.pickFamilyId, fam._id, "再打开时带着已选的分类");
+    p.onPickSeries(ev({}, { value: 1 }));
+    const ser = inFam[0];
+    p.confirmSheet();
+    await until(() => !p.data.sheetVisible, 1000);
+    const both = famPieces.filter((x) => x.seriesId === ser._id);
+    assert.deepStrictEqual([p.data.seriesId, nos(p.data.list), p.data.chips.map((c) => c.label)], [ser._id, nos(both), [fam.name, ser.name]], "分类 + 器型一起筛，两枚标签");
+    // 和页签叠加：在售 + 分类 + 器型；切页签不清筛选条件，计数仍是全部作品的
+    p.setFilter(ev({ key: "sale" }));
+    assert.deepStrictEqual(nos(p.data.list), nos(both.filter((x) => x.status === "sale")), "在售 + 分类 + 器型");
+    assert.deepStrictEqual([p.data.familyId, p.data.seriesId, Object.fromEntries(p.data.tabs.map((t) => [t.key, t.count]))], [fam._id, ser._id, counts], "切页签不清筛选，计数不变");
+    // 面板里换一个分类，原来选的器型不在它下面：草稿里的器型清掉
+    p.openSheet();
+    p.onPickFamily(ev({}, { value: 2 }));
+    assert.deepStrictEqual([p.data.pickFamilyId, p.data.pickSeriesId, p.data.pickSeriesIndex], [p.familyOptions[1]._id, "", 0], "器型不在新分类下就清掉");
+    // 点遮罩关掉：草稿作废，条件不变
+    p.closeSheet();
+    await until(() => !p.data.sheetVisible, 1000);
+    assert.deepStrictEqual([p.data.familyId, p.data.seriesId], [fam._id, ser._id], "没点确定，条件不变");
+    // 去掉一个条件：点标签上的 ×
+    p.removeChip(ev({ key: "familyId" }));
+    assert.deepStrictEqual([p.data.familyId, p.data.seriesId, nos(p.data.list), p.data.chips], ["", ser._id, nos(both.filter((x) => x.status === "sale")), [{ key: "seriesId", label: ser.name }]], "去掉分类，器型和页签还在");
+    // 重置 + 确定：条件全清，标签行也空了
+    p.openSheet();
+    p.resetSheet();
+    assert.deepStrictEqual([p.data.pickFamilyId, p.data.pickSeriesId], ["", ""]);
+    p.confirmSheet();
+    await until(() => !p.data.sheetVisible, 1000);
+    assert.deepStrictEqual([p.data.familyId, p.data.seriesId, p.data.chips, nos(p.data.list)], ["", "", [], nos(pieces.filter((x) => x.status === "sale"))]);
+    // 选着的分类在重新读回来的列表里没有了（那几件被删了或换了器型）：条件自动清掉，不然筛不出东西又没标签可去
+    p.setData({ familyId: "f-gone" });
+    p.onShow();
+    await until(() => p.data.familyId === "");
+
+    // 模板：搜索框即时过滤，右边「筛选」打开面板；条件一行一个都没有时不渲染；面板复用 app.wxss 的半屏样式
+    assert.ok(/<input[^>]*placeholder="搜名字、编号或认领码"[^>]*bindinput="onKeyword"/.test(tpl), "搜索框 bindinput 即时过滤");
+    assert.ok(/bindtap="openSheet">筛选<\/button>/.test(tpl), "「筛选」按钮打开面板");
+    assert.ok(/wx:if="\{\{chips\.length\}\}" class="wx-conds"/.test(tpl), "一个条件都没有时标签行不渲染");
+    assert.ok(/bindtap="removeChip" data-key="\{\{item.key\}\}"/.test(tpl), "标签可点，带 key");
+    const sheet = tpl.slice(tpl.indexOf('class="wx-sheet-layer'));
+    assert.ok(/wx-sheet-backdrop" bindtap="closeSheet"/.test(sheet) && (sheet.match(/<picker /g) || []).length === 2 && /bindtap="resetSheet">重置</.test(sheet) && /bindtap="confirmSheet">确定</.test(sheet), "面板：遮罩关、分类和器型两个选择器、重置和确定");
+  });
+
   await test("商家 · 作品管理：认领中的行带认领人和时间，提示「点这一行处理」；编辑页撤销认领连点只做一次", async () => {
     // 挑一件在售的，以当前用户的身份认领
     const target = state().pieces.find((x) => !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0);

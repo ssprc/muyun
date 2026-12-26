@@ -354,6 +354,22 @@ const DAY = 24 * 3600 * 1000;
     await failsWith(w.call("createPiece", { name: "x", seriesId: "s-x", material: "y", highlight: "z", images: ["a.jpg"] }, ADMIN), "INVALID");
   });
 
+  await test("商家作品列表：每件带着器型名和所属分类（seriesId → series.familyId → families）；families 集合还没建、器型没归分类时分类留空，照样能读", async () => {
+    const w = world();
+    const { pieces } = await w.call("listPieces", {}, ADMIN);
+    const row = (no) => pieces.find((p) => p.no === no);
+    assert.ok(pieces.every((p) => "seriesName" in p && "familyId" in p && "familyName" in p), "每件都带这三个字段");
+    assert.deepStrictEqual(["0005", "0007"].map((no) => [row(no).seriesName, row(no).familyId, row(no).familyName]), [["茶则", "f-wenwan", "红木×文玩"], ["龟背竹杯垫", "f-rezhi", "红木×热植"]], "器型名、分类 id、分类名都对得上");
+    // 器型没归分类（familyId 空）：分类两项都留空，器型名照带
+    delete w.sdk.__.doc("series", "s-chaze").familyId;
+    let again = (await w.call("listPieces", {}, ADMIN)).pieces;
+    assert.deepStrictEqual([again.find((p) => p.no === "0005").seriesName, again.find((p) => p.no === "0005").familyId, again.find((p) => p.no === "0005").familyName], ["茶则", "", ""]);
+    // families 是后加的集合：还没建的环境里按空的算，不报错，familyId 还在
+    w.sdk.__.tables.delete("families");
+    again = (await w.call("listPieces", {}, ADMIN)).pieces;
+    assert.deepStrictEqual([again.find((p) => p.no === "0007").familyId, again.find((p) => p.no === "0007").familyName, again.length], ["f-rezhi", "", pieces.length]);
+  });
+
   await test("初始化函数：口令不对不动任何东西；口令对了建集合、传图片、写演示数据；重跑不重复、不重传", async () => {
     const built = build(fs.mkdtempSync(path.join(os.tmpdir(), "wx-init-test-")));
     const w = world({ bare: true });

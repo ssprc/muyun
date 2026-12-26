@@ -408,6 +408,7 @@ const todayCode = () => {
     ({ pieces } = await call("listPieces"));
     assert.ok("claimCode" in pieces[0], "商家接口带认领码");
     assert.ok(pieces.every((p) => p.seriesName), "商家接口带系列名");
+    assert.deepStrictEqual(pieces.filter((p) => p.no === "0005" || p.no === "0007").map((p) => [p.familyId, p.familyName]), [["f-wenwan", "红木×文玩"], ["f-rezhi", "红木×热植"]], "商家接口带分类（器型的 familyId → families），和云函数拼的一样");
   });
 
   await test("商家：AI 写简介的演示接口要有图，按填了的内容给草稿，图只看前 3 张", async () => {
