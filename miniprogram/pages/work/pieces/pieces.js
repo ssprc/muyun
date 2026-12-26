@@ -1,8 +1,8 @@
 // 商家 · 作品管理：全部作品的档案和状态，点一行进去改档案。商家模式的一个根页，底栏是 workbar 组件；
 // 目录管理（系列、商品、材质）的入口在「更多」，新建档案是底栏中间的加号。
 // 状态筛选可以带进来（工作台的「待确认认领」点过来就是 pendingClaim）。
-// 行里有一键操作（同意认领 / 撤销认领 / 标记已售 / 撤销已售），入口用 view 不用 button：owner 的真机上，嵌在可点行里的 button
-// 三轮都收不到点击，不嵌在可点 view 里的 button 都通。页面底部有一块诊断条，记下 touch / tap 到没到，真机截图就能看。
+// 行里有一键操作（同意认领 / 撤销认领 / 标记已售 / 撤销已售），编辑页那套操作也都在，两条路都通。
+// 行内的入口用 view 不用 button：owner 的真机上，嵌在可点行里的 button 收不到点击，不嵌在可点 view 里的 button 都通。
 const { call } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
 const fmt = require("../../../utils/format");
@@ -16,7 +16,6 @@ const TABS = [
   { key: "claimed", label: "已入藏" },
 ];
 const STATE_TEXT = { sale: "在售", pendingClaim: "认领中，待确认", claimed: "已入藏", sold: "已售出", hidden: "已下架" };
-const DIAG_MAX = 6;
 
 // 认领时间写成 12.21 14:32：列表右列窄，中文环境不带年份。format.dateTime 带年份，太长
 const mdTime = (ts) => {
@@ -25,40 +24,13 @@ const mdTime = (ts) => {
   return `${fmt.pad(t.getMonth() + 1)}.${fmt.pad(t.getDate())} ${fmt.pad(t.getHours())}:${fmt.pad(t.getMinutes())}`;
 };
 
-// 诊断条第一行：平台 · 系统版本 · 微信版本 · 基础库版本。新接口拿不到（老基础库）就退回 getSystemInfoSync
-function sysInfo() {
-  const safe = (name) => {
-    try {
-      return wx[name] ? wx[name]() || {} : {};
-    } catch (e) {
-      return {};
-    }
-  };
-  const dev = safe("getDeviceInfo");
-  const base = safe("getAppBaseInfo");
-  let { platform, system, version, sdk } = { platform: dev.platform, system: dev.system, version: base.version, sdk: base.SDKVersion };
-  if (!platform || !sdk) {
-    const all = safe("getSystemInfoSync");
-    platform = platform || all.platform || "";
-    system = system || all.system || "";
-    version = version || all.version || "";
-    sdk = sdk || all.SDKVersion || "";
-  }
-  return [platform, system, version && `微信 ${version}`, sdk && `SDK ${sdk}`].filter(Boolean).join(" · ");
-}
-
-const stamp = () => {
-  const t = new Date();
-  return `${fmt.pad(t.getHours())}:${fmt.pad(t.getMinutes())}:${fmt.pad(t.getSeconds())}.${String(t.getMilliseconds()).padStart(3, "0")}`;
-};
-
 createPage({
-  data: { tabs: TABS, filter: "all", list: [], loaded: false, diagInfo: "", diag: [] },
+  data: { tabs: TABS, filter: "all", list: [], loaded: false },
 
   onLoad(options) {
     this.filter = TABS.some((t) => t.key === options.filter) ? options.filter : "all";
     // 筛选马上进 data：从工作台「待确认认领」进来，页签第一帧就高亮「认领中」，不用等列表回来
-    this.setData({ filter: this.filter, diagInfo: sysInfo() });
+    this.setData({ filter: this.filter });
   },
 
   onShow() {
@@ -101,24 +73,16 @@ createPage({
   },
 
   setFilter(e) {
-    this.log("tap@tab");
     this.applyFilter(e.currentTarget.dataset.key);
   },
 
   edit(e) {
-    this.log("tap@row");
     go.workNew(e.currentTarget.dataset.id);
-  },
-
-  // 行内操作 view 上的 touchstart / touchend / touchcancel：只记一行，看这一下有没有到、有没有被系统取消
-  onActTouch(e) {
-    this.log(`${e.type}@act`);
   },
 
   // 行内的一键操作。标记 / 撤销已售直接做；同意认领、撤销认领先弹窗问一句
   run(e) {
     const { id, act } = e.currentTarget.dataset;
-    this.log(`run:${act}`);
     console.log("[作品操作]", act, id);
     const piece = (this.all || []).find((p) => p._id === id);
     if (!piece) return;
@@ -143,7 +107,7 @@ createPage({
     };
     const ask = asks[act];
     if (!ask) return;
-    // 选项按条件拼：confirmColor 只在撤销时才给这个键。值为 undefined 的键传给 showModal，owner 的 iOS 新基础库会静默失败（弹窗不出、回调也不来）
+    // 选项按条件拼：confirmColor 只在撤销时才给这个键。值为 undefined 的键传给 showModal，iOS 的新基础库会静默失败（弹窗不出、回调也不来）
     const opts = {
       title: ask.title,
       content: ask.content,
@@ -179,11 +143,5 @@ createPage({
     // hideLoading 之后再提示：loading 和 toast 共用一层，谁后出谁顶掉谁
     if (failed) wx.showToast({ title: msg, icon: "none", duration: 2500 });
     else toast(msg);
-  },
-
-  // 诊断条：新的事件插到最前，最多留 DIAG_MAX 条。只写 diag 这一个键，列表不跟着重画
-  log(event) {
-    const diag = [`${stamp()} ${event}`].concat(this.data.diag || []).slice(0, DIAG_MAX);
-    this.setData({ diag });
   },
 });

@@ -28,8 +28,7 @@
             <!-- 认领中的这一行是认领人：有头像就在名字左边放一个圆头像（可能是云存储 fileID，image 直接用） -->
             <view wx:if="{{item.subText}}" class="{{item.status === 'pendingClaim' ? 'wx-claimer-name' : 'wx-small wx-num'}} {{item.claimerAvatar ? 'wx-claimer' : ''}}"><image wx:if="{{item.claimerAvatar}}" class="wx-claimer-avatar" src="{{item.claimerAvatar}}" mode="aspectFill" />{{item.subText}}</view>
             <view wx:if="{{item.claimAtText}}" class="wx-caption wx-num">{{item.claimAtText}}</view>
-            <!-- 行内的一键操作：入口是 view 不是 button（owner 真机上嵌在可点行里的 button 收不到点击），catchtap 在这里截住，不冒泡到行。
-                 touchstart / touchend / touchcancel 只为诊断条记一行 -->
+            <!-- 行内的一键操作：入口是 view 不是 button（owner 真机上嵌在可点行里的 button 收不到点击），catchtap 在这里截住，不冒泡到行 -->
             <view wx:if="{{item.actions.length}}" class="wx-row-acts">
               <view
                 wx:for="{{item.actions}}"
@@ -40,9 +39,6 @@
                 hover-stop-propagation
                 aria-role="button"
                 aria-label="{{act.label}}"
-                bindtouchstart="onActTouch"
-                bindtouchend="onActTouch"
-                bindtouchcancel="onActTouch"
                 catchtap="run"
                 data-id="{{item._id}}"
                 data-act="{{act.act}}"
@@ -58,12 +54,6 @@
         <view class="wx-p">点底栏的「新建」建一份档案，作品就有了编号和认领码。</view>
       </view>
     </view>
-  </view>
-
-  <!-- 诊断条（调试用，真机确认后拆掉）：第一行是机型 / 微信 / 基础库版本，下面是最近 6 条 touch / tap 事件，新的在上 -->
-  <view class="wx-diag">
-    <view class="wx-diag-sys">{{diagInfo}}</view>
-    <view wx:for="{{diag}}" wx:key="*this">{{item}}</view>
   </view>
 
   <workbar current="pieces" />

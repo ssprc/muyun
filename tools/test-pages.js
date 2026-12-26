@@ -33,8 +33,6 @@ global.wx = {
   },
   getStorageInfoSync: () => ({ keys: Object.keys(store) }),
   getWindowInfo: () => ({ windowWidth: 390, windowHeight: 844, screenHeight: 844, screenWidth: 390, statusBarHeight: 47, pixelRatio: 3, safeArea: { top: 47, bottom: 810, left: 0, right: 390, width: 390, height: 763 } }),
-  getDeviceInfo: () => ({ platform: "devtools", system: "iOS 17.0", brand: "devtools", model: "iPhone" }),
-  getAppBaseInfo: () => ({ SDKVersion: "3.8.0", version: "8.0.50", language: "zh_CN", theme: "light" }),
   getMenuButtonBoundingClientRect: () => ({ width: 87, height: 32, top: 51, bottom: 83, left: 296, right: 383 }),
   navigateTo: record("navigateTo"),
   redirectTo: record("redirectTo"),
@@ -802,7 +800,6 @@ const restartApi = () => {
     // 诊断条：页签和行各记一条 tap（对照组：这两个在真机上是通的）
     p.edit(ev({ id: "local-0001" }));
     assert.strictEqual(lastCall("navigateTo").arg.url, "/pages/work/new/new?id=local-0001");
-    assert.deepStrictEqual(p.data.diag.map((l) => l.replace(/^\S+ /, "")), ["tap@row", "tap@tab"], "诊断条：新事件在上");
   });
 
   await test("商家 · 作品管理：认领中的行带认领人和时间，提示「点这一行处理」；编辑页撤销认领连点只做一次", async () => {
@@ -884,31 +881,19 @@ const restartApi = () => {
     }
   });
 
-  await test("商家 · 作品管理：行内的一键操作（.wx-act → run）留在列表里刷新；诊断条记 touch / tap / run", async () => {
+  await test("商家 · 作品管理：行内的一键操作（.wx-act → run）留在列表里刷新", async () => {
     const target = state().pieces.find((x) => !x.owner && !x.claimer && !x.orderId && !x.soldAt && x.onSale && x.priceFen > 0);
-    const touch = (type, act) => ({ type, currentTarget: { dataset: { id: target._id, act } } });
-    const diagEvents = (p) => p.data.diag.map((l) => l.replace(/^\S+ /, ""));
     try {
       const p = load("pages/work/pieces/pieces.js");
       p.onLoad({});
-      assert.strictEqual(p.data.diagInfo, "devtools · iOS 17.0 · 微信 8.0.50 · SDK 3.8.0", "诊断条第一行：平台 · 系统 · 微信版本 · 基础库版本");
-      assert.deepStrictEqual(p.data.diag, []);
       p.onShow();
       await until(() => p.data.list.length > 0);
-
-      // 操作 view 上的 touch 事件各记一行，新的在上，带毫秒时间戳；不点就不动
-      p.onActTouch(touch("touchstart", "markSold"));
-      p.onActTouch(touch("touchend", "markSold"));
-      assert.deepStrictEqual(diagEvents(p), ["touchend@act", "touchstart@act"]);
-      assert.ok(/^\d{2}:\d{2}:\d{2}\.\d{3} touchend@act$/.test(p.data.diag[0]), p.data.diag[0]);
-      assert.ok(!pieceOf(target.no).soldAt, "touch 本身不做操作");
 
       // 标记已售：不弹窗、整屏处理中、列表原地刷新（不进编辑页），行里换成「撤销已售」
       let before = calls.length;
       p.run(ev({ id: target._id, act: "markSold" }));
       await until(() => !p.actBusy && pieceOf(target.no).soldAt, 4000);
       await sleep(100);
-      assert.strictEqual(diagEvents(p)[0], "run:markSold", "run 入口记一行 run:<act>");
       assert.ok(!calls.slice(before).some((c) => c.name === "showModal"), "标记已售随时能撤，不弹窗");
       assert.ok(calls.slice(before).some((c) => c.name === "showLoading"), "处理中整屏 loading");
       assert.ok(["navigateTo", "redirectTo", "navigateBack"].every((n) => !calls.slice(before).some((c) => c.name === n)), "留在列表里");
@@ -959,10 +944,6 @@ const restartApi = () => {
       assert.deepStrictEqual([modal.arg.title, modal.arg.confirmColor], ["撤销认领", "#B3261E"], "撤销是红色弹窗");
       assert.deepStrictEqual(calls.slice(before).filter((c) => c.name === "showToast").map((c) => c.arg.title), ["已撤销"]);
       assert.deepStrictEqual(p.data.list.find((x) => x._id === target._id).actions.map((a) => a.act), ["markSold"], "撤销后行里回到「标记已售」");
-
-      // 诊断条最多留 6 条
-      for (let i = 0; i < 10; i += 1) p.log(`e${i}`);
-      assert.deepStrictEqual(diagEvents(p), ["e9", "e8", "e7", "e6", "e5", "e4"]);
     } finally {
       await api.call("claimAdmin", { action: "unmarkSold", id: target._id }).catch(() => {});
       await api.call("claimAdmin", { action: "revoke", id: target._id }).catch(() => {});
