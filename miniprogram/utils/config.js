@@ -7,5 +7,8 @@ const SELL_IN_APP = false;
 // 凭档案卡输编号和认领码的认领入口：false 时「我的」页没有「认领藏品」、展馆页没有档案卡引导。
 // 流程已经做完，只是暂不推广印卡；页面和云函数都留着，打开开关就能用。
 const SHOW_CODE_CLAIM = false;
+// 商家档案页的「AI 写简介」入口：false 时作品图下面不渲染这个按钮（处理函数和云函数 writeIntro 都留着）。
+// 云上的 writeIntro 还没配 ARK_API_KEY，上线版先不露出；配好以后改为 true 即可恢复入口。
+const AI_INTRO_ENABLED = false;
 
-module.exports = { USE_MOCK, CLOUD_ENV, SELL_IN_APP, SHOW_CODE_CLAIM };
+module.exports = { USE_MOCK, CLOUD_ENV, SELL_IN_APP, SHOW_CODE_CLAIM, AI_INTRO_ENABLED };

@@ -1,9 +1,11 @@
 // 商家 · 新建 / 编辑档案。保存后显示编号、认领码和溯源码；随货档案卡上现在只印溯源码，买家在小程序里认领。
 // 每件拍正面、反面两张图：点格子可以拍照，也可以从相册选。
 // 「AI 写简介」把作品图交给云函数 writeIntro（它去问豆包），拿回亮点和物语的草稿填进表单。
+// 入口按 utils/config.js 的 AI_INTRO_ENABLED 暂隐（云上还没配密钥），处理函数留着。
 // 溯源码跟着器型、材质、生产日期自动算（云函数 catalog 的 trace）；商家手改过以后就不再自动变。
 const { call, uploadImage } = require("../../../utils/api");
 const { createPage, toast } = require("../../../utils/page");
+const { AI_INTRO_ENABLED } = require("../../../utils/config");
 const fmt = require("../../../utils/format");
 const go = require("../../../utils/nav");
 
@@ -70,6 +72,8 @@ createPage({
     canUnmarkSold: false,
     // 认领中的档案：认领人 { no, name, avatar, timeText }，撤销认领之前先对一下人；其它状态是 null
     claimInfo: null,
+    // 「AI 写简介」的入口开关，模板用它藏按钮；下面的 writeIntro 处理函数不受影响
+    aiIntroEnabled: AI_INTRO_ENABLED,
     aiBusy: false,
   },
 

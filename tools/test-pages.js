@@ -1231,6 +1231,7 @@ const restartApi = () => {
   });
 
   await test("商家 · 新建档案：AI 写简介按正面、反面两张图填进亮点和物语；两栏里有字时先问一下", async () => {
+    // 入口按 AI_INTRO_ENABLED 暂隐（下一条用例盯模板），处理函数留着，这里直接调它测逻辑
     const p = load("pages/work/new/new.js");
     p.onShow();
     await until(() => p.data.allSeries.length === 4);
@@ -1285,6 +1286,25 @@ const restartApi = () => {
     assert.strictEqual(lastCall("showToast").arg.title, "AI 写简介还没有配置");
     assert.strictEqual(q.data.aiBusy, false, "失败后按钮恢复");
     assert.strictEqual(q.data.form.highlight, "", "失败时不往表单里写东西");
+  });
+
+  await test("商家 · 新建档案：「AI 写简介」入口跟着 AI_INTRO_ENABLED 走——上线版默认不渲染，开关打开才出来；处理函数一直在", async () => {
+    const config = require(path.join(MP, "utils", "config.js"));
+    assert.strictEqual(config.AI_INTRO_ENABLED, false, "上线版默认关");
+    const p = load("pages/work/new/new.js");
+    assert.strictEqual(p.data.aiIntroEnabled, false, "开关交给了页面，模板据此不渲染");
+    assert.strictEqual(typeof p.writeIntro, "function", "处理函数留着，没删");
+    // 按钮和它下面那行说明是一整块，包在 wx:if 里；模板里也只有这一处入口，没有漏在开关外面的
+    const tpl = wxmlText("pages/work/new/new.wxml");
+    assert.ok(/<view wx:if="\{\{aiIntroEnabled\}\}" class="wx-ai">\s*<button[^>]*bindtap="writeIntro">/.test(tpl), "按钮整块包在 wx:if 里");
+    assert.strictEqual((tpl.match(/writeIntro/g) || []).length, 1, "模板里只有这一处 writeIntro");
+
+    // 把开关临时打开（和下面 SELL_IN_APP 那组同一个办法）：页面脚本每次 load() 都重新 require，开关是加载时读的
+    const was = config.AI_INTRO_ENABLED;
+    config.AI_INTRO_ENABLED = true;
+    const on = load("pages/work/new/new.js");
+    assert.strictEqual(on.data.aiIntroEnabled, true, "开关打开：入口就渲染");
+    config.AI_INTRO_ENABLED = was;
   });
 
   await test("商家 · 订单管理：发货弹层", async () => {
