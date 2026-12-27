@@ -73,6 +73,33 @@ swiftc -O tools/photo-style/cutout.swift -o /tmp/cutout   # 单独编抠图工�
 | 出网 | 不出网，零成本 | 每张一次调用 |
 | 能否当验货依据 | 能 | 不能 |
 
+**owner 2026-12-27 定：小程序商品图用乙路的 8 张生成版，保全版不用，脚本留着。AI 标识不加。**
+
+### AI 标识副本（可选，默认关闭）
+
+`node tools/photo-style/coaster.js --label` 用 `label.swift` 给 8 张生成版各出一份右下角带半透明「AI 生成」小字的副本 `件N-面-生成-标识.jpg`（1080 下字高 22px、四边留 24px、淡黑投影，主体居中占 70% 所以不挡主体），原图不动。公开发布的 AI 生成图按《人工智能生成合成内容标识办法》要带标识，这份是备着的；owner 定了不加，`publish.js` 默认就用原始生成版，`--labeled` 才用副本。
+
+### 发布进小程序（publish.js）
+
+第二步才真跑（等协调者发话）。走微信开发者工具的自动化端口，连上后在模拟器的小程序上下文里调 `wx.cloud`——开发者工具登录的是主理人的号，openid 在各云函数的 `ADMIN_OPENIDS` 里，商家接口权限能过。
+
+```sh
+# 一次性：automator 的包放仓库外（~/.wuxiang 重启不丢）
+mkdir -p ~/.wuxiang/automator && cd ~/.wuxiang/automator && npm init -y && npm i miniprogram-automator
+# 开发者工具：已登录，设置 → 安全设置 里打开服务端口
+
+node tools/photo-style/publish.js --dry-run        # 只验链路：写临时文件 → 传一张 pieces/_probe.jpg → 删掉，不碰数据库
+node tools/photo-style/publish.js                 # 不带 --dry-run 也不带 --yes，只打印计划
+node tools/photo-style/publish.js --yes           # 上传 8 张到 pieces/件N-正面|反面.jpg + createPiece 建 4 件（不上架）
+node tools/photo-style/publish.js --yes --remove-old 0001,0003 --force   # 先删旧作品（删前 listPieces 记现状），再上传建新
+```
+
+- 件按位置编号（左上 1、右上 2、左下 3、右下 4），名称「龟背竹杯垫 · 单色红 / 双色黄红 / 双色红黄 / 单色橙」，系列 `s-guibeizhu`，材质沿用系列里现有作品的 `materialId`（没有就从材质库按「大红酸枝」找，再没有只传名称），价格不填、`onSale` false，owner 之后在编辑页补。`highlight` 是 `createPiece` 的必填项，填了一句中性的。
+- 删旧作品走 `claimAdmin` 的 `remove`（见 `miniprogram/README.md`「交易规则」的动作表），`--force` 才会删有主人 / 认领 / 订单 / 已售的；不加 force 这些会被拒，日志里看得到。
+- 结果写到 `输出/发布日志.json`：fileID、新建的编号、删掉的旧 id。
+- **坑**：`miniProgram.evaluate` 的函数靠 `toString()` 传给模拟器，开发者工具只按第一行解析——`=>` 后面直接换行的箭头函数会变成没有函数体，返回 `undefined`、什么都不执行、也不报错。函数体一律写成 `=> {` 同行起头的花括号式。
+- 第二步之前要先部署带 `remove` 的 `claimAdmin`（dry-run 不需要）。
+
 ### cutout.swift 子命令
 
 ```sh
@@ -85,6 +112,8 @@ cutout compose <rgba> <out.jpg> [边长] [占比] [r g b 增益] [黑底亮度]
 ```
 
 rembg 备选：`rembg_mask.py`（仓库外的 venv `~/.wuxiang/rembg-venv`，`~/.wuxiang/rembg-venv/bin/python tools/photo-style/rembg_mask.py <jpg> <x> <y> <w> <h> <prefix>`，模型 isnet-general-use 缓存在 `~/.rembg/models/`）。在件2-正面上试过一次：轮廓发软、把影子算进主体、缝也填死，比 Vision 差，只留作没有 macOS 时的备选。
+
+`label.swift`（加「AI 生成」小字）：`label <输入.jpg> <输出.jpg> [文字=AI 生成] [字高=22] [透明度=0.6]`，字高按 1080 边长算、别的尺寸等比；`coaster.js --label` 会批量跑。
 
 ## 接口与限额（ark.js，两个脚本共用）
 

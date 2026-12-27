@@ -5,6 +5,9 @@
 //                       orderId 要一起清：站内交易的作品付款时锁着订单号，只清主人它会一直卡在「已售」
 //   markSold  { id }   标记已售：线下卖掉了，公开显示「已售出」、不显示价格
 //   unmarkSold { id }  撤销已售：回到在售
+//   remove    { id, force? }  删作品：商家建错档案、清示例数据用。硬删 pieces 那条文档，云存储里的图不删（以后统一清）。
+//                      作品有主人 / 认领人 / 锁着的订单 / 标过已售 的任一个时，必须传 force: true 才删，
+//                      没传就拒绝并说明是因为哪一个；返回 had 里写明这四样的有无
 //   backfill  {}       给老数据补上 claimer / claimAt / soldAt 三个字段，并把老形态的「线下已售、等待认领」
 //                       （没上架、没主人、没锁订单）标成已售，不让新状态表把它们当成下架藏掉（部署后跑一次，可重复跑）
 const cloud = require("wx-server-sdk");
@@ -75,6 +78,25 @@ exports.main = async (event) => {
       if (!p.soldAt) return fail("STATE", "这件作品没有标记过已售");
       await db.collection("pieces").doc(id).update({ data: { soldAt: "" } });
       return { ok: true };
+    }
+
+    // 删作品。有主人 / 认领人 / 锁着的订单 / 标过已售 的任一个时要 force: true，拒绝时说明是哪一个；
+    // 删的时候按读到的状态做条件，期间被认领、被标记的那一件删不掉
+    case "remove": {
+      if (!id) return fail("INVALID", "缺少作品 id");
+      const p = await read();
+      if (!p) return fail("NOT_FOUND", "没有找到这件作品");
+      const had = { owner: !!p.owner, claimer: !!p.claimer, orderId: !!p.orderId, soldAt: !!p.soldAt };
+      const reasons = [["owner", "已入藏"], ["claimer", "有人认领"], ["orderId", "锁着订单"], ["soldAt", "标记过已售"]].filter(([k]) => had[k]).map(([, why]) => why);
+      if (reasons.length && d.force !== true) {
+        return { ...fail("FORCE_REQUIRED", `这件作品${reasons.join("、")}，确认要删请传 force: true`), had };
+      }
+      const { stats } = await db
+        .collection("pieces")
+        .where({ _id: id, owner: p.owner || "", claimer: p.claimer || "", orderId: p.orderId || "", soldAt: p.soldAt || "" })
+        .remove();
+      if (stats.removed !== 1) return fail("STATE", "作品刚刚发生了变化，请刷新后重试");
+      return { ok: true, removed: id, had, reasons };
     }
 
     // 和 catalog 补新结构一个做法：只写缺字段的作品，已有的不动，可以重复跑。

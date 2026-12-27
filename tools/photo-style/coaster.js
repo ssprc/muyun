@@ -6,9 +6,11 @@
 //      node tools/photo-style/coaster.js --no-gen     只做甲路，不调方舟
 //      node tools/photo-style/coaster.js --only 1-正面  只处理这一面（--no-gen 之外，生成的也只发这一面）
 //      node tools/photo-style/coaster.js --force      甲路重做（默认已存在的跳过）
+//      node tools/photo-style/coaster.js --label      只给 8 张生成版出带「AI 生成」小字的副本（件N-面-生成-标识.jpg），原图不动
 //   样本 ~/Documents/物相-原片样本/杯垫/四件-正面.jpg / 四件-反面.jpg；输出到同级 输出/：
 //   件N-正面-保全.jpg、件N-正面-生成.jpg、件N-反面-*.jpg、件N-*-原片.jpg、对比.html、调用日志.json；中间产物在 输出/工作区/。
-//   都不进 git。密钥从 ~/.wuxiang/ark-api-key 读（ark.js），不打印。cutout.swift 第一次跑会用 swiftc 编到临时目录。
+//   都不进 git。密钥从 ~/.wuxiang/ark-api-key 读（ark.js），不打印。cutout.swift / label.swift 第一次跑会用 swiftc 编到临时目录。
+//   出好的图进小程序用 publish.js（第二步，等 owner 确认）。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -37,6 +39,10 @@ const WB_CLAMP = [0.9, 1.1];
 
 // 镂空挖缝的参数（cutout carve）：核亮度、开运算半径、最小面积、最大高度占比、生长亮度上限、Sobel 边缘屏障
 const CARVE = [65, 4, 150, 0.45, 100, 40];
+// AI 标识小字：文字、1080 下的字高、透明度（label.swift）
+const LABEL_TEXT = "AI 生成";
+const LABEL_HEIGHT = 22;
+const LABEL_ALPHA = 0.6;
 
 // 件按正面位置读序编号：左上=1、右上=2、左下=3、右下=4。反面也按同样位置配——owner 2026-12-26 定「不需要匹配正反面，
 // 上传时由商家保证正反面是同一件」，所以不做木色镜像配对。box 是原片（2000×2000）里的紧致方框 [x, y, 宽, 高]；
@@ -115,10 +121,10 @@ const arg = (name) => {
 };
 const has = (name) => process.argv.includes(name);
 
-// cutout.swift 编一次放到临时目录；源码比二进制新就重编
-function cutoutBin() {
-  const src = path.join(__dirname, "cutout.swift");
-  const bin = path.join(os.tmpdir(), "wuxiang-photo-style", "cutout");
+// swift 工具（cutout.swift 抠图、label.swift 加标识）编一次放到临时目录；源码比二进制新就重编
+function swiftBin(name) {
+  const src = path.join(__dirname, `${name}.swift`);
+  const bin = path.join(os.tmpdir(), "wuxiang-photo-style", name);
   if (!fs.existsSync(bin) || fs.statSync(bin).mtimeMs < fs.statSync(src).mtimeMs) {
     fs.mkdirSync(path.dirname(bin), { recursive: true });
     execFileSync("swiftc", ["-O", src, "-o", bin], { stdio: ["ignore", "ignore", "inherit"] });
@@ -206,6 +212,31 @@ async function generate(key, piece, face, log) {
   return { fatal: !!r.fatal };
 }
 
+// ───────── AI 标识副本 ─────────
+// owner 2026-12-27 定用生成版做小程序商品图。公开发布的 AI 生成图按《人工智能生成合成内容标识办法》要带标识，
+// 先给 8 张生成版各出一份右下角带「AI 生成」小字的副本备着（-标识.jpg），原图不动；加不加 owner 定了再用对应版本。
+function labelCopies() {
+  const bin = swiftBin("label");
+  let made = 0;
+  for (const p of PIECES) {
+    for (const face of FACES) {
+      const src = path.join(OUT_DIR, `件${p.id}-${face}-生成.jpg`);
+      const out = path.join(OUT_DIR, `件${p.id}-${face}-生成-标识.jpg`);
+      if (!fs.existsSync(src)) {
+        console.log(`跳过 件${p.id}-${face} 标识（没有生成图）`);
+        continue;
+      }
+      if (fs.existsSync(out) && fs.statSync(out).mtimeMs > fs.statSync(src).mtimeMs && !has("--force")) {
+        console.log(`跳过 件${p.id}-${face} 标识（已有）`);
+        continue;
+      }
+      console.log(run(bin, [src, out, LABEL_TEXT, String(LABEL_HEIGHT), String(LABEL_ALPHA)]));
+      made += 1;
+    }
+  }
+  console.log(`标识副本：新出 ${made} 张，在 ${OUT_DIR}`);
+}
+
 // ───────── 对比页 ─────────
 function cropStyle(rel, crop) {
   const { w, h } = jpegSize(fs.readFileSync(path.join(OUT_DIR, rel)));
@@ -270,11 +301,13 @@ ${sections}
 // ───────── 主流程 ─────────
 async function main() {
   fs.mkdirSync(WORK_DIR, { recursive: true });
+  // --label 只出 AI 标识副本，不碰原图、不调方舟
+  if (has("--label")) return labelCopies();
   for (const f of FACES) if (!fs.existsSync(PHOTOS[f])) {
     console.error(`找不到 ${PHOTOS[f]}，停下。`);
     process.exit(2);
   }
-  const bin = cutoutBin();
+  const bin = swiftBin("cutout");
   const only = arg("--only");
   // --only 认三种写法：3 / 件3（这一件两面）、3-正面 / 件3-正面（只这一面）
   const want = (p, face) => !only || [String(p.id), `件${p.id}`, `${p.id}-${face}`, `件${p.id}-${face}`].includes(only);
