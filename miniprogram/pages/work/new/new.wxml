@@ -67,7 +67,8 @@
           </view>
           <view class="wx-help wx-caption">每件拍两张，正面是列表里的主图。点格子可以拍照，也可以从相册选。黑底，单顶光，45° 俯拍，正方形。</view>
           <view wx:if="{{extra.length}}" class="wx-help wx-caption">这份档案另有 {{extra.length}} 张以前传的图，保存后原样保留。</view>
-          <view class="wx-ai">
+          <!-- 「AI 写简介」整块跟着 aiIntroEnabled（utils/config.js 的 AI_INTRO_ENABLED）走：云函数配好密钥以前不渲染，处理函数留着 -->
+          <view wx:if="{{aiIntroEnabled}}" class="wx-ai">
             <button class="wx-btn-text" hover-class="wx-press" disabled="{{aiBusy || uploading || !front}}" bindtap="writeIntro">{{aiBusy ? 'AI 正在写…' : 'AI 写简介'}}</button>
             <view class="wx-help wx-caption">按正面、反面两张图写「一句亮点」和「物语」，写完可以再改。</view>
           </view>
