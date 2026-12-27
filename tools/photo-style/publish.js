@@ -3,9 +3,11 @@
 // 主理人的号，openid 在各云函数的 ADMIN_OPENIDS 里，商家接口权限能过。
 // 用法：node tools/photo-style/publish.js --dry-run                       只验链路：写临时文件 → 传一张 pieces/_probe.jpg → 删掉，不碰数据库
 //      node tools/photo-style/publish.js --yes                            上传 8 张到 pieces/件N-正面|反面.jpg + createPiece 建 4 件（不上架）
-//      node tools/photo-style/publish.js --yes --remove-old 0001,0003 --force   先删这些编号的旧作品（删前 listPieces 记现状），再上传建新
+//      node tools/photo-style/publish.js --yes --remove-old 0001,0003 --force   上传建新之后，再删这些编号的旧作品（删前 listPieces 记现状）
+//      node tools/photo-style/publish.js --yes --only-remove --remove-old 0001,0003 --force   只删旧作品，不传不建（上一步核对无误后单独跑）
+//      node tools/photo-style/publish.js --check                          只读：listPieces、getSeriesDetail(s-guibeizhu)、买家端 getSeries，核对用
 //      加 --labeled 用带「AI 生成」标识的副本（件N-面-生成-标识.jpg）；默认用原始生成版（owner 2026-12-27 定不加标识）
-//      不带 --dry-run 也不带 --yes 只打印计划。结果写到 输出/发布日志.json，第二步汇报用。
+//      不带 --dry-run / --yes / --check 只打印计划。每次运行追加到 输出/发布日志.json，第二步汇报用。
 // 前置：miniprogram-automator 装在仓库外（README「发布」一节），开发者工具已登录、设置里服务端口已开。
 const fs = require("fs");
 const os = require("os");
@@ -141,7 +143,8 @@ async function upload(mp, file, cloudPath) {
   return r;
 }
 
-async function uploadAll(mp, labeled) {
+// 每传完一张就 onProgress(key, fileID)，中途失败时日志里留着已传的
+async function uploadAll(mp, labeled, onProgress) {
   const ids = {};
   for (const p of PIECES) {
     for (const face of FACES) {
@@ -150,7 +153,8 @@ async function uploadAll(mp, labeled) {
       const cloudPath = `pieces/件${p.id}-${face}.jpg`;
       const r = await upload(mp, src, cloudPath);
       ids[`${p.id}-${face}`] = r.fileID;
-      log(`  ✓ ${cloudPath} ← ${path.basename(src)}（${(fs.statSync(src).size / 1024).toFixed(0)}KB）→ ${r.fileID}`);
+      log(`  ✓ ${cloudPath} ← ${path.basename(src)}（${(fs.statSync(src).size / 1024).toFixed(0)}KB，云端 ${r.bytes} 字节）→ ${r.fileID}`);
+      onProgress(`${p.id}-${face}`, r.fileID);
     }
   }
   return ids;
@@ -172,7 +176,8 @@ async function materialOf(mp) {
   return { material: MATERIAL_FALLBACK };
 }
 
-async function createPieces(mp, fileIds) {
+// 每建一件就 onProgress(row)
+async function createPieces(mp, fileIds, onProgress) {
   const material = await materialOf(mp);
   log(`  材质：${JSON.stringify(material)}`);
   const created = [];
@@ -185,27 +190,35 @@ async function createPieces(mp, fileIds) {
       images: [fileIds[`${p.id}-正面`], fileIds[`${p.id}-反面`]],
       onSale: false,
     });
-    created.push({ id: p.id, no: r.piece.no, _id: r.piece._id, name: r.piece.name, status: r.piece.status, images: r.piece.images.length });
-    log(`  ✓ 件${p.id} → No. ${r.piece.no}（${r.piece._id}）${r.piece.status}，${r.piece.images.length} 张图`);
+    const row = { id: p.id, no: r.piece.no, _id: r.piece._id, name: r.piece.name, status: r.piece.status, images: r.piece.images.length, material: r.piece.material, traceCode: r.piece.traceCode };
+    created.push(row);
+    onProgress(row);
+    log(`  ✓ 件${p.id} → No. ${r.piece.no}（${r.piece._id}）${r.piece.status}，${r.piece.images.length} 张图，材质 ${r.piece.material}`);
   }
   return created;
 }
 
 // ───────── 删旧作品 ─────────
-async function removeOld(mp, nos, force) {
+// 删前把每件现状记下来；每删一件就 onProgress(row)
+async function removeOld(mp, nos, force, onProgress) {
   const { pieces } = await call(mp, "listPieces");
   const removed = [];
   for (const no of nos) {
     const p = pieces.find((x) => x.no === no);
     if (!p) {
       log(`  · No. ${no} 不存在，跳过`);
-      removed.push({ no, skipped: "不存在" });
+      const row = { no, skipped: "不存在" };
+      removed.push(row);
+      onProgress(row);
       continue;
     }
-    log(`  现状 No. ${no}（${p._id}）「${p.name}」${p.status}${p.claimerName ? `，认领人 ${p.claimerName}` : ""}`);
+    const before = { no: p.no, _id: p._id, name: p.name, status: p.status, owner: !!p.owner, claimer: !!p.claimer, orderId: !!p.orderId, soldAt: !!p.soldAt, claimerName: p.claimerName || "" };
+    log(`  现状 No. ${no}（${p._id}）「${p.name}」${p.status}，主人 ${before.owner ? "有" : "无"}、认领 ${before.claimer ? "有" : "无"}${before.claimerName ? `（${before.claimerName}）` : ""}、订单 ${before.orderId ? "有" : "无"}、已售 ${before.soldAt ? "有" : "无"}`);
     const r = await call(mp, "claimAdmin", { action: "remove", id: p._id, force: force || undefined });
-    log(`  ✓ 删了 No. ${no}：${JSON.stringify(r.had)}${force ? "（force）" : ""}`);
-    removed.push({ no, _id: p._id, name: p.name, status: p.status, had: r.had, forced: !!force });
+    const row = { ...before, had: r.had, reasons: r.reasons, forced: !!force };
+    removed.push(row);
+    onProgress(row);
+    log(`  ✓ 删了 No. ${no}：had ${JSON.stringify(r.had)}${force ? "（force）" : ""}`);
   }
   return removed;
 }
@@ -233,35 +246,68 @@ async function dryRun(mp) {
   return out;
 }
 
+// ───────── 核对（只读） ─────────
+async function checkState(mp) {
+  const out = {};
+  const { pieces } = await call(mp, "listPieces");
+  out.pieces = pieces.map((p) => ({ no: p.no, _id: p._id, name: p.name, seriesId: p.seriesId, status: p.status, images: (p.images || []).length, owner: !!p.owner, claimer: !!p.claimer, orderId: !!p.orderId, soldAt: !!p.soldAt }));
+  const { series, pieces: inSeries } = await call(mp, "getSeriesDetail", { id: SERIES_ID });
+  out.seriesDetail = { name: series.name, onSaleCount: series.onSaleCount, pieces: inSeries.map((p) => [p.no, p.status, (p.images || []).length]) };
+  try {
+    const { series: buyerSeries } = await call(mp, "getSeries");
+    const s = (buyerSeries || []).find((x) => x._id === SERIES_ID);
+    out.buyerSeries = s ? { name: s.name, pieceCount: s.pieceCount, onSaleCount: s.onSaleCount, priceText: s.priceText } : null;
+  } catch (e) {
+    out.buyerSeries = `读不到：${e.message}`;
+  }
+  return out;
+}
+
 // ───────── 主流程 ─────────
+// 顺序：上传 → 建件 → 删旧。删旧放在最后，中间可以停下核对；--only-remove 单独跑删除那一步
 async function main() {
   const dry = has("--dry-run");
+  const check = has("--check");
   const yes = has("--yes");
+  const onlyRemove = has("--only-remove");
   const labeled = has("--labeled");
   const nos = arg("--remove-old").split(",").map((s) => s.trim()).filter(Boolean);
   const force = has("--force");
-  if (!dry && !yes) {
+  if (onlyRemove && (!yes || !nos.length)) {
+    console.error("--only-remove 要和 --yes --remove-old <编号> 一起用。");
+    process.exit(2);
+  }
+  if (!dry && !yes && !check) {
     log(`计划（不带 --yes 不执行）：
   1. 上传 8 张 ${labeled ? "带标识副本" : "原始生成版"}到 pieces/件N-正面|反面.jpg
   2. createPiece 建 4 件（${SERIES_NAME} ${SERIES_ID}，不上架）
-${nos.length ? `  3. 删旧作品 ${nos.join("、")}${force ? "（force）" : "（有主人 / 认领 / 订单 / 已售的会被拒）"}\n` : ""}  加 --dry-run 只验链路。`);
+${nos.length ? `  3. 删旧作品 ${nos.join("、")}${force ? "（force）" : "（有主人 / 认领 / 订单 / 已售的会被拒）"}\n` : ""}  加 --dry-run 只验链路，--check 只读核对。`);
     return;
   }
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const { mp } = await connect();
-  const out = { at: new Date().toISOString(), mode: dry ? "dry-run" : "publish", labeled };
+  const out = { at: new Date().toISOString(), mode: dry ? "dry-run" : check ? "check" : onlyRemove ? "remove" : "publish", labeled };
   try {
     if (dry) {
       out.dryRun = await dryRun(mp);
+    } else if (check) {
+      Object.assign(out, await checkState(mp));
+      out.ok = true;
+      log(JSON.stringify(out, null, 2));
     } else {
+      if (!onlyRemove) {
+        log("上传：");
+        out.fileIds = {};
+        await uploadAll(mp, labeled, (key, fileID) => (out.fileIds[key] = fileID));
+        log("建作品：");
+        out.created = [];
+        await createPieces(mp, out.fileIds, (row) => out.created.push(row));
+      }
       if (nos.length) {
         log(`删旧作品 ${nos.join("、")}${force ? "（force）" : ""}：`);
-        out.removed = await removeOld(mp, nos, force);
+        out.removed = [];
+        await removeOld(mp, nos, force, (row) => out.removed.push(row));
       }
-      log("上传：");
-      out.fileIds = await uploadAll(mp, labeled);
-      log("建作品：");
-      out.created = await createPieces(mp, out.fileIds);
       out.ok = true;
     }
   } catch (e) {
@@ -270,8 +316,17 @@ ${nos.length ? `  3. 删旧作品 ${nos.join("、")}${force ? "（force）" : "�
     console.error(`  ✗ ${out.error}`);
     process.exitCode = 1;
   } finally {
-    fs.writeFileSync(LOG_FILE, JSON.stringify(out, null, 2));
-    log(`日志：${LOG_FILE}`);
+    // 每次运行追加进去（第一次跑时文件可能是 dry-run 留下的单个对象）
+    let runs = [];
+    try {
+      const prev = JSON.parse(fs.readFileSync(LOG_FILE, "utf8"));
+      runs = Array.isArray(prev) ? prev : [prev];
+    } catch {
+      runs = [];
+    }
+    runs.push(out);
+    fs.writeFileSync(LOG_FILE, JSON.stringify(runs, null, 2));
+    log(`日志：${LOG_FILE}（第 ${runs.length} 次运行）`);
     await mp.disconnect().catch(() => {});
   }
 }
