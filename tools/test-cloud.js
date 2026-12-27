@@ -282,6 +282,10 @@ function world({ withSeed = true, bare = false } = {}) {
       if (result && result.ok) return result;
       const e = new Error((result && result.msg) || "操作失败");
       e.code = (result && result.code) || "";
+      // 失败时多带回来的字段（如 remove 拒绝时的 had）也挂到错误上，测试里看得到
+      Object.keys(result || {}).forEach((k) => {
+        if (!(k in e)) e[k] = result[k];
+      });
       throw e;
     } finally {
       sdk.__.ctx.OPENID = caller;
@@ -708,6 +712,53 @@ const DAY = 24 * 3600 * 1000;
     assert.strictEqual((await w.call("getPiece", { id: "p-0007" })).piece.status, "sale");
     await failsWith(w.call("claimAdmin", { action: "unmarkSold", id: "p-0007" }, ADMIN), "STATE");
     await failsWith(w.call("claimAdmin", { action: "nope", id: "p-0007" }, ADMIN), "UNKNOWN");
+  });
+
+  await test("删作品：买家调不到；没人碰过的直接删；有主人 / 认领 / 订单 / 已售的要 force，拒绝时说明原因；删了各处都没了", async () => {
+    const w = world();
+    await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0001" }), "NO_AUTH");
+    await failsWith(w.call("claimAdmin", { action: "remove", id: "nope" }, ADMIN), "NOT_FOUND");
+    await failsWith(w.call("claimAdmin", { action: "remove" }, ADMIN), "INVALID");
+    // 没人碰过的：直接删，had 四样都是无，文档硬删
+    const gone = await w.call("claimAdmin", { action: "remove", id: "p-0001" }, ADMIN);
+    assert.deepStrictEqual([gone.ok, gone.removed, gone.had, gone.reasons], [true, "p-0001", { owner: false, claimer: false, orderId: false, soldAt: false }, []]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0001"), undefined, "pieces 那条文档删了");
+    await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0001" }, ADMIN), "NOT_FOUND", "再删一次按没找到");
+    assert.ok(!(await w.call("listPieces", {}, ADMIN)).pieces.some((p) => p.no === "0001"), "商家列表里没了");
+    // 有认领人的：不传 force 拒绝并说明原因，had 带回去；force 只认 true
+    await w.call("claimPiece", { pieceId: "p-0007" });
+    const refused = await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0007" }, ADMIN), "FORCE_REQUIRED");
+    assert.ok(/有人认领/.test(refused.message), "拒绝时说明是因为什么：" + refused.message);
+    assert.deepStrictEqual(refused.had, { owner: false, claimer: true, orderId: false, soldAt: false });
+    assert.ok(w.sdk.__.doc("pieces", "p-0007"), "没传 force 没删");
+    await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0007", force: "yes" }, ADMIN), "FORCE_REQUIRED");
+    const forced = await w.call("claimAdmin", { action: "remove", id: "p-0007", force: true }, ADMIN);
+    assert.deepStrictEqual([forced.removed, forced.had.claimer, forced.reasons], ["p-0007", true, ["有人认领"]]);
+    assert.strictEqual(w.sdk.__.doc("pieces", "p-0007"), undefined);
+    await failsWith(w.call("getPiece", { id: "p-0007" }), "NOT_FOUND", "详情页按没找到");
+    assert.ok(!(await w.call("getSeriesDetail", { id: "s-guibeizhu" })).pieces.some((p) => p.no === "0007"), "商品页里没了");
+    // 已入藏的、标过已售的、锁着订单的各一个：都要 force
+    await w.call("claimPiece", { no: "0006", code: "6606" });
+    const owned = await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0006" }, ADMIN), "FORCE_REQUIRED");
+    assert.ok(/已入藏/.test(owned.message));
+    await w.call("claimAdmin", { action: "markSold", id: "p-0005" }, ADMIN);
+    const sold = await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0005" }, ADMIN), "FORCE_REQUIRED");
+    assert.ok(/标记过已售/.test(sold.message));
+    const { id: addressId } = await w.call("saveAddress", { address: ADDR });
+    const { order } = await w.call("createOrder", { pieceId: "p-0008", addressId });
+    payFor(w, order);
+    await w.get("payCallback", PAY).main(notice(order.no, order.amountFen));
+    const locked = await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0008" }, ADMIN), "FORCE_REQUIRED");
+    assert.deepStrictEqual([/锁着订单/.test(locked.message), locked.had.orderId], [true, true]);
+    assert.ok(w.sdk.__.doc("pieces", "p-0008"), "没 force 没删");
+    // 多个原因一起列出来：确认收货后既有主人又锁着订单
+    await w.call("shipOrder", { orderId: order._id, carrier: "顺丰", trackingNo: "SF1" }, ADMIN);
+    await w.call("confirmReceipt", { orderId: order._id });
+    const both = await failsWith(w.call("claimAdmin", { action: "remove", id: "p-0008" }, ADMIN), "FORCE_REQUIRED");
+    assert.ok(/已入藏.*锁着订单/.test(both.message), "两个原因都写：" + both.message);
+    const last = await w.call("claimAdmin", { action: "remove", id: "p-0008", force: true }, ADMIN);
+    assert.deepStrictEqual([last.had, last.reasons], [{ owner: true, claimer: false, orderId: true, soldAt: false }, ["已入藏", "锁着订单"]]);
+    assert.deepStrictEqual((await w.call("listPieces", {}, ADMIN)).pieces.map((p) => p.no), ["0003", "0005", "0006"], "只剩没删的三件");
   });
 
   await test("字段补齐：老数据补上 claimer / claimAt / soldAt，可重复跑", async () => {

@@ -515,6 +515,49 @@ const todayCode = () => {
     await failsWith(call("claimAdmin", { action: "nope", id: "local-0005" }), "UNKNOWN");
   });
 
+  await test("删作品：没人碰过的直接删；有主人 / 认领 / 订单 / 已售的要 force，拒绝时说明原因", async () => {
+    // 自己建三件在售的，不依赖前面各组留下的状态
+    const make = async (name) => (await call("createPiece", { seriesId: "s-chaze", name, materialId: "m-wah", highlight: "细", images: ["/images/tea-scoop.jpg"], onSale: true, priceFen: 8800 })).piece;
+    const [a, b, c] = [await make("茶针 · 甲"), await make("茶针 · 乙"), await make("茶针 · 丙")];
+    const before = store[mock.KEY].pieces.map((p) => p._id).sort();
+    await failsWith(call("claimAdmin", { action: "remove", id: "nope" }), "NOT_FOUND");
+    await failsWith(call("claimAdmin", { action: "remove" }), "INVALID");
+    // 没人碰过的：直接删，had 四样都是无，列表里没了
+    const gone = await call("claimAdmin", { action: "remove", id: a._id });
+    assert.deepStrictEqual([gone.ok, gone.removed, gone.had, gone.reasons], [true, a._id, { owner: false, claimer: false, orderId: false, soldAt: false }, []]);
+    assert.strictEqual(store[mock.KEY].pieces.find((p) => p._id === a._id), undefined);
+    await failsWith(call("claimAdmin", { action: "remove", id: a._id }), "NOT_FOUND");
+    assert.ok(!(await call("listPieces")).pieces.some((p) => p._id === a._id));
+    // 有认领人的：不传 force 拒绝并说明原因；force 只认 true；传了才删
+    await call("claimPiece", { pieceId: b._id });
+    const refused = await failsWith(call("claimAdmin", { action: "remove", id: b._id }), "FORCE_REQUIRED");
+    assert.ok(/有人认领/.test(refused.message), "拒绝时说明原因：" + refused.message);
+    assert.ok(store[mock.KEY].pieces.find((p) => p._id === b._id), "没传 force 没删");
+    await failsWith(call("claimAdmin", { action: "remove", id: b._id, force: "yes" }), "FORCE_REQUIRED");
+    const forced = await call("claimAdmin", { action: "remove", id: b._id, force: true });
+    assert.deepStrictEqual([forced.removed, forced.had.claimer, forced.reasons], [b._id, true, ["有人认领"]]);
+    assert.strictEqual(store[mock.KEY].pieces.find((p) => p._id === b._id), undefined);
+    await failsWith(call("getPiece", { id: b._id }), "NOT_FOUND");
+    // 已入藏的（0001 一开始就在展馆里）
+    const owned = await failsWith(call("claimAdmin", { action: "remove", id: "local-0001" }), "FORCE_REQUIRED");
+    assert.ok(/已入藏/.test(owned.message));
+    assert.ok(piece("0001"), "没 force 没删");
+    // 标过已售的；撤销已售后买下锁订单，锁着订单的也要 force
+    await call("claimAdmin", { action: "markSold", id: c._id });
+    const sold = await failsWith(call("claimAdmin", { action: "remove", id: c._id }), "FORCE_REQUIRED");
+    assert.ok(/标记过已售/.test(sold.message));
+    await call("claimAdmin", { action: "unmarkSold", id: c._id });
+    // 前面的地址簿那组把地址删了，自己建一个
+    const { id: addressId } = await call("saveAddress", { address: ADDR });
+    const { order } = await call("createOrder", { pieceId: c._id, addressId });
+    await call("payOrder", { orderId: order._id });
+    const locked = await failsWith(call("claimAdmin", { action: "remove", id: c._id }), "FORCE_REQUIRED");
+    assert.ok(/锁着订单/.test(locked.message), "锁着订单的要 force：" + locked.message);
+    const last = await call("claimAdmin", { action: "remove", id: c._id, force: true });
+    assert.deepStrictEqual([last.had, last.reasons], [{ owner: false, claimer: false, orderId: true, soldAt: false }, ["锁着订单"]]);
+    assert.deepStrictEqual(store[mock.KEY].pieces.map((p) => p._id).sort(), before.filter((id) => ![a, b, c].some((x) => x._id === id)), "建的三件都删了，别的没动");
+  });
+
   await test("未知接口会报错", async () => {
     await failsWith(call("nope"), "UNKNOWN");
   });

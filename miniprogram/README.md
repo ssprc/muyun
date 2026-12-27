@@ -104,6 +104,15 @@
 - 两个人同时认领同一件，只有一个成功：`claimPiece` 用条件更新写 `claimer`。
 - 在小程序里买的，确认收货后自动入藏，不需要认领码。
 - 价格在数据里以「分」为单位（`priceFen`：16800 = ¥168），页面用 `utils/format.js` 的 `yuan()` 显示。
+- 商家动作都在云函数 `claimAdmin`（仅主理人，`action` 区分）：
+
+  | 动作 | 参数 | 做什么 |
+  |---|---|---|
+  | `confirm` | `{ id }` | 确认入藏：认领人成为主人 |
+  | `revoke` | `{ id }` | 撤销认领 / 撤销入藏（清主人、入藏日期和订单号） |
+  | `markSold` / `unmarkSold` | `{ id }` | 线下售出标记 / 撤销 |
+  | `remove` | `{ id, force? }` | 删作品（建错档案、清示例数据）：硬删 `pieces` 那条文档，云存储里的图不删。作品有主人 / 认领人 / 锁着的订单 / 标过已售 的任一个时必须传 `force: true`，否则返回 `FORCE_REQUIRED` 并说明是哪一个；成功返回 `{ ok, removed: id, had: { owner, claimer, orderId, soldAt } 的有无 }` |
+  | `backfill` | `{}` | 给老数据补 `claimer` / `claimAt` / `soldAt`，可重复跑 |
 
 ## 本地演示模式
 

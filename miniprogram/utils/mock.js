@@ -611,9 +611,21 @@ function execute(name, data = {}) {
       return { ok: true, piece: publicPiece(p, state) };
     }
 
-    // 商家处理认领和线下售出：confirm 确认入藏 / revoke 撤销 / markSold 标记已售 / unmarkSold 撤销已售
+    // 商家处理认领和线下售出：confirm 确认入藏 / revoke 撤销 / markSold 标记已售 / unmarkSold 撤销已售 / remove 删作品（有主人 / 认领 / 订单 / 已售要 force）
     case "claimAdmin": {
       const p = byId(state.pieces, data.id);
+      if (data.action === "remove") {
+        if (!data.id) return fail("INVALID", "缺少作品 id");
+        if (!p) return fail("NOT_FOUND", "没有找到这件作品");
+        const had = { owner: !!p.owner, claimer: !!p.claimer, orderId: !!p.orderId, soldAt: !!p.soldAt };
+        const reasons = [["owner", "已入藏"], ["claimer", "有人认领"], ["orderId", "锁着订单"], ["soldAt", "标记过已售"]].filter(([k]) => had[k]).map(([, why]) => why);
+        if (reasons.length && data.force !== true) {
+          return { ...fail("FORCE_REQUIRED", `这件作品${reasons.join("、")}，确认要删请传 force: true`), had };
+        }
+        state.pieces.splice(state.pieces.indexOf(p), 1);
+        save(state);
+        return { ok: true, removed: p._id, had, reasons };
+      }
       if (data.action === "confirm") {
         if (!p) return fail("NOT_FOUND", "没有找到这件作品");
         if (p.owner) return fail("STATE", p.owner === p.claimer ? "这件作品已经入藏了" : "这件作品已经入藏到别人名下，先撤销再确认");
