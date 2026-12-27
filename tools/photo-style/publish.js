@@ -6,6 +6,8 @@
 //      node tools/photo-style/publish.js --yes --remove-old 0001,0003 --force   上传建新之后，再删这些编号的旧作品（删前 listPieces 记现状）
 //      node tools/photo-style/publish.js --yes --only-remove --remove-old 0001,0003 --force   只删旧作品，不传不建（上一步核对无误后单独跑）
 //      node tools/photo-style/publish.js --check                          只读：listPieces、getSeriesDetail(s-guibeizhu)、买家端 getSeries，核对用
+//      node tools/photo-style/publish.js --reupload [0009,0010,0011,0012]   重传换成纯 ASCII 路径 pieces/<时间戳>-<随机>.jpg，updatePiece 只换 images，验过再删旧图
+//      node tools/photo-style/publish.js --shot [文件名]             进买家端系列页截一张图到 输出/
 //      加 --labeled 用带「AI 生成」标识的副本（件N-面-生成-标识.jpg）；默认用原始生成版（owner 2026-12-27 定不加标识）
 //      不带 --dry-run / --yes / --check 只打印计划。每次运行追加到 输出/发布日志.json，第二步汇报用。
 // 前置：miniprogram-automator 装在仓库外（README「发布」一节），开发者工具已登录、设置里服务端口已开。
@@ -246,6 +248,61 @@ async function dryRun(mp) {
   return out;
 }
 
+// ───────── 重传：换成纯 ASCII 路径 ─────────
+// 2026-12-27 真机上四张卡是黑块：云存储路径里带中文（pieces/件1-正面.jpg），<image> 加载失败，文件本身是好的
+// （getTempFileURL 后编码下载是正常 JPEG）。小程序自己的上传（utils/api.js uploadImage）永远生成
+// pieces/<时间戳>-<四位随机数>.<ext>，从没出过事。这里按同一规则重传 8 张，updatePiece 只换 images，
+// 验证新 fileID 都能用后再删旧的，别的字段（价格、上架、亮点）不碰。
+const rand4 = () => String(Math.floor(Math.random() * 10000)).padStart(4, "0");
+async function reupload(mp, nos, out) {
+  const { pieces } = await call(mp, "listPieces");
+  const targets = nos.map((no) => {
+    const p = pieces.find((x) => x.no === no);
+    if (!p) throw new Error(`No. ${no} 不存在`);
+    return p;
+  });
+  if (targets.length !== PIECES.length) throw new Error(`要重传的是 ${PIECES.length} 件，按编号找到 ${targets.length} 件`);
+  Object.assign(out, { before: targets.map((p) => ({ no: p.no, _id: p._id, images: p.images, priceFen: p.priceFen, onSale: p.onSale, highlight: p.highlight })), uploaded: [], updated: [], deleted: null, tempUrls: null });
+  // 1. 重传：件 1–4 按 no 的顺序对应
+  const newIds = {};
+  for (let i = 0; i < PIECES.length; i++) {
+    for (const face of FACES) {
+      const src = path.join(OUT_DIR, `件${PIECES[i].id}-${face}-生成.jpg`);
+      const cloudPath = `pieces/${Date.now()}-${rand4()}.jpg`;
+      const r = await upload(mp, src, cloudPath);
+      newIds[`${targets[i].no}-${face}`] = r.fileID;
+      out.uploaded.push({ no: targets[i].no, face, fileID: r.fileID, bytes: r.bytes });
+      log(`  ✓ No. ${targets[i].no} ${face} ← ${path.basename(src)} → ${cloudPath}（${r.bytes} 字节）`);
+    }
+  }
+  // 2. 换图：只动 images
+  for (const p of targets) {
+    const images = [newIds[`${p.no}-正面`], newIds[`${p.no}-反面`]];
+    log(`  No. ${p.no} 旧图：${p.images.join(" , ")}`);
+    const r = await call(mp, "updatePiece", { id: p._id, patch: { images } });
+    const same = r.piece.priceFen === p.priceFen && r.piece.onSale === p.onSale && r.piece.highlight === p.highlight;
+    if (!same) throw new Error(`No. ${p.no} 换图后价格 / 上架 / 亮点变了，停下检查`);
+    out.updated.push({ no: p.no, _id: p._id, images: r.piece.images, priceFen: r.piece.priceFen, onSale: r.piece.onSale, status: r.piece.status });
+    log(`  ✓ No. ${p.no} images 换成 ${r.piece.images.join(" , ")}（¥${r.piece.priceFen / 100} ${r.piece.status} 没变）`);
+  }
+  // 3. 验证：系列详情里的 images 都是新的，临时链接都能换到
+  const { pieces: inSeries } = await call(mp, "getSeriesDetail", { id: SERIES_ID });
+  const fresh = Object.values(newIds);
+  const mismatch = inSeries.filter((p) => targets.some((t) => t._id === p._id) && !(p.images || []).every((f) => fresh.includes(f)));
+  if (mismatch.length) throw new Error(`系列详情里还有旧图：${mismatch.map((p) => p.no).join("、")}`);
+  const urls = await mp.evaluate((ids) => { return wx.cloud.getTempFileURL({ fileList: ids }).then((r) => r.fileList.map((f) => ({ fileID: f.fileID, status: f.status }))); }, fresh);
+  out.tempUrls = urls;
+  const bad = urls.filter((u) => u.status !== 0);
+  if (bad.length) throw new Error(`新 fileID 换不到链接：${JSON.stringify(bad)}`);
+  log(`  ✓ 系列详情 4 件的 images 都是新的，${fresh.length} 个 fileID 都能换到临时链接`);
+  // 4. 删旧的 8 个
+  const oldIds = targets.flatMap((p) => p.images || []);
+  const del = await mp.evaluate((ids) => { return wx.cloud.deleteFile({ fileList: ids }).then((r) => r.fileList.map((f) => ({ fileID: f.fileID, status: f.status }))); }, oldIds);
+  out.deleted = del;
+  del.forEach((d) => log(`  ${d.status === 0 ? "✓ 删了" : "· 不在"} ${d.fileID.split("/").pop()}（status ${d.status}）`));
+  return out;
+}
+
 // ───────── 核对（只读） ─────────
 async function checkState(mp) {
   const out = {};
@@ -263,6 +320,17 @@ async function checkState(mp) {
   return out;
 }
 
+// ───────── 截图：买家端系列页 ─────────
+const SERIES_PAGE = "/pages/series/series?id=" + SERIES_ID;
+async function shot(mp, file) {
+  await mp.navigateTo(SERIES_PAGE); // automator 的 navigateTo 直接收字符串
+  await sleep(5000); // 等图片加载、淡入
+  await mp.screenshot({ path: file });
+  await mp.navigateBack().catch(() => {});
+  log(`  截图：${file}`);
+  return file;
+}
+
 // ───────── 主流程 ─────────
 // 顺序：上传 → 建件 → 删旧。删旧放在最后，中间可以停下核对；--only-remove 单独跑删除那一步
 async function main() {
@@ -270,6 +338,8 @@ async function main() {
   const check = has("--check");
   const yes = has("--yes");
   const onlyRemove = has("--only-remove");
+  const reuploadNos = has("--reupload") ? (arg("--reupload") || "0009,0010,0011,0012").split(",").map((s) => s.trim()).filter(Boolean) : [];
+  const shotFile = has("--shot") ? path.join(OUT_DIR, arg("--shot") || "系列页.png") : "";
   const labeled = has("--labeled");
   const nos = arg("--remove-old").split(",").map((s) => s.trim()).filter(Boolean);
   const force = has("--force");
@@ -277,16 +347,16 @@ async function main() {
     console.error("--only-remove 要和 --yes --remove-old <编号> 一起用。");
     process.exit(2);
   }
-  if (!dry && !yes && !check) {
+  if (!dry && !yes && !check && !reuploadNos.length && !shotFile) {
     log(`计划（不带 --yes 不执行）：
   1. 上传 8 张 ${labeled ? "带标识副本" : "原始生成版"}到 pieces/件N-正面|反面.jpg
   2. createPiece 建 4 件（${SERIES_NAME} ${SERIES_ID}，不上架）
-${nos.length ? `  3. 删旧作品 ${nos.join("、")}${force ? "（force）" : "（有主人 / 认领 / 订单 / 已售的会被拒）"}\n` : ""}  加 --dry-run 只验链路，--check 只读核对。`);
+${nos.length ? `  3. 删旧作品 ${nos.join("、")}${force ? "（force）" : "（有主人 / 认领 / 订单 / 已售的会被拒）"}\n` : ""}  加 --dry-run 只验链路，--check 只读核对，--reupload [编号] 重传换 ASCII 路径，--shot [文件名] 截系列页。`);
     return;
   }
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const { mp } = await connect();
-  const out = { at: new Date().toISOString(), mode: dry ? "dry-run" : check ? "check" : onlyRemove ? "remove" : "publish", labeled };
+  const out = { at: new Date().toISOString(), mode: dry ? "dry-run" : check ? "check" : reuploadNos.length ? "reupload" : onlyRemove ? "remove" : shotFile ? "shot" : "publish", labeled };
   try {
     if (dry) {
       out.dryRun = await dryRun(mp);
@@ -294,6 +364,14 @@ ${nos.length ? `  3. 删旧作品 ${nos.join("、")}${force ? "（force）" : "�
       Object.assign(out, await checkState(mp));
       out.ok = true;
       log(JSON.stringify(out, null, 2));
+    } else if (reuploadNos.length) {
+      out.reupload = {};
+      await reupload(mp, reuploadNos, out.reupload);
+      out.shot = await shot(mp, shotFile || path.join(OUT_DIR, "重传后-系列页.png"));
+      out.ok = true;
+    } else if (shotFile) {
+      out.shot = await shot(mp, shotFile);
+      out.ok = true;
     } else {
       if (!onlyRemove) {
         log("上传：");
